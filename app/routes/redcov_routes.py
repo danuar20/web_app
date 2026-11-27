@@ -140,6 +140,29 @@ def _get_regions():
         return ["MALUKU DAN PAPUA"]
 
 
+def _get_kabupatens(region=None):
+    """Distinct City/Kabupaten names in sow.red_cov for the region."""
+    now = time.time()
+    reg = region or "MALUKU DAN PAPUA"
+    cache_key = f"_kabupatens_{reg}"
+    cached = _REDCOV_CACHE.get(cache_key)
+    if cached and now < cached[1]:
+        return cached[0]
+    try:
+        with db_query(get_postgres_connection) as (conn, cur):
+            cur.execute("""
+                SELECT DISTINCT UPPER(TRIM(kabupaten)) FROM sow.red_cov
+                WHERE region = %s AND kabupaten IS NOT NULL AND TRIM(kabupaten) != ''
+                ORDER BY 1
+            """, (reg,))
+            kabs = [r[0] for r in cur.fetchall() if r[0]]
+            _REDCOV_CACHE[cache_key] = (kabs, now + 3600)
+            return kabs
+    except Exception as e:
+        logger.exception("Error loading Redcov kabupatens: %s", e)
+        return []
+
+
 def _get_yearweeks(region="MALUKU DAN PAPUA"):
     """Distinct yearweeks in sow.red_cov, with auto-invalidation if DB max week changed."""
     now = time.time()
@@ -310,6 +333,7 @@ def redcov_dashboard_page():
         target_val=target_val,
         baseline_val=baseline_val,
         target_label=target_label,
+        kabupatens=_get_kabupatens(current_region),
     )
 
 

@@ -190,6 +190,44 @@ def _get_yearweeks():
         return []
 
 
+def _get_kabupatens():
+    """Distinct City/Kabupaten names for the RAN Capacity export filter.
+
+    Rows whose kabupaten cell is blank are healed with the site -> kabupaten map
+    used by the dashboards, so the dropdown matches what the page reports.
+    """
+    now = time.time()
+    cached = _RAN_CACHE.get("_kabupatens")
+    if cached and now < cached[1]:
+        return cached[0]
+
+    try:
+        with db_query(get_postgres_connection) as (conn, cur):
+            cur.execute(
+                "SELECT DISTINCT site_id, UPPER(TRIM(kabupaten)) "
+                "FROM sow.rci_redsector "
+                "WHERE kabupaten IS NOT NULL AND TRIM(kabupaten) != ''"
+            )
+            names = {kab for _, kab in cur.fetchall() if kab}
+
+            cur.execute(
+                "SELECT DISTINCT site_id FROM sow.rci_redsector "
+                "WHERE kabupaten IS NULL OR TRIM(kabupaten) = ''"
+            )
+            site_map = _get_site_kab_map()
+            for (site_id,) in cur.fetchall():
+                healed = site_map.get(site_id)
+                if healed:
+                    names.add(healed)
+
+            kabupatens = sorted(names)
+            _RAN_CACHE["_kabupatens"] = (kabupatens, now + _RAN_CACHE_TTL)
+            return kabupatens
+    except Exception as e:
+        logger.exception("Error loading Kabupaten list: %s", e)
+        return []
+
+
 def _quarter_for_week(yearweek):
     """Return quarter string Q1..Q4 based on week integer."""
     w_str = str(yearweek)
@@ -328,6 +366,7 @@ def ran_capacity_page():
         regions=regions,
         current_region=current_region,
         yearweeks=yearweeks,
+        kabupatens=_get_kabupatens(),
         latest_week=default_yw,
         default_yw=default_yw,
         default_start_yw=default_start_yw,

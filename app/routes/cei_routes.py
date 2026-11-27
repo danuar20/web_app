@@ -133,6 +133,27 @@ def _get_yearweeks():
         return []
 
 
+def _get_kabupatens():
+    """Distinct City/Kabupaten names in sow.cei_score."""
+    now = time.time()
+    cached = _CEI_CACHE.get("_kabupatens")
+    if cached and now < cached[1]:
+        return cached[0]
+    try:
+        with db_query(get_postgres_connection) as (conn, cur):
+            cur.execute("""
+                SELECT DISTINCT UPPER(TRIM(kabupaten)) FROM sow.cei_score
+                WHERE kabupaten IS NOT NULL AND TRIM(kabupaten) != ''
+                ORDER BY 1
+            """)
+            kabs = [r[0] for r in cur.fetchall() if r[0]]
+            _CEI_CACHE["_kabupatens"] = (kabs, now + 3600)
+            return kabs
+    except Exception as e:
+        logger.exception("Error loading CEI kabupatens: %s", e)
+        return []
+
+
 def _quarter_for_week(yearweek):
     week = int(str(yearweek)[4:])
     if week <= 13:
@@ -213,6 +234,7 @@ def cei_dashboard_page():
         default_start_yw=default_start_yw,
         default_gauge_yw=default_gauge_yw,
         kqis=KQIS,
+        kabupatens=_get_kabupatens(),
     )
 
 

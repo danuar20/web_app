@@ -288,6 +288,27 @@ def _get_yearweeks():
         return []
 
 
+def _get_kabupatens():
+    """Distinct City/Kabupaten names in sow.rhi_score."""
+    now = time.time()
+    cached = _RHI_CACHE.get("_kabupatens")
+    if cached and now < cached[1]:
+        return cached[0]
+    try:
+        with db_query(get_postgres_connection) as (conn, cur):
+            cur.execute("""
+                SELECT DISTINCT UPPER(TRIM(kabupaten)) FROM sow.rhi_score
+                WHERE kabupaten IS NOT NULL AND TRIM(kabupaten) != ''
+                ORDER BY 1
+            """)
+            kabs = [r[0] for r in cur.fetchall() if r[0]]
+            _RHI_CACHE["_kabupatens"] = (kabs, now + 3600)
+            return kabs
+    except Exception as e:
+        logger.exception("Error loading RHI kabupatens: %s", e)
+        return []
+
+
 def _quarter_for_week(yearweek):
     try:
         week = int(str(yearweek)[4:])
@@ -375,6 +396,7 @@ def rhi_dashboard_page():
         target_val=target_val,
         target_label=target_label,
         baseline_val=baseline_val,
+        kabupatens=_get_kabupatens(),
     )
 
 

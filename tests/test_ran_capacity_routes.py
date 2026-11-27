@@ -1,3 +1,7 @@
+import csv
+import io
+from urllib.parse import quote
+
 import pytest
 from app import create_app
 
@@ -177,6 +181,78 @@ def test_api_ran_capacity_export(auth_client):
     assert res_sec.status_code == 200
     assert "text/csv" in res_sec.content_type
     assert "RAN_Capacity_Sectors_UNBALANCE_202638.csv" in res_sec.headers.get("Content-Disposition", "")
+
+
+def test_ran_capacity_export_modal_has_city_filter(auth_client):
+    """The RAN Capacity page supplies a City/Kabupaten filter in Export Data."""
+    res = auth_client.get("/sow/ran_capacity")
+    assert res.status_code == 200
+    html = res.get_data(as_text=True)
+    assert 'id="cityExport"' in html
+    assert 'id="exportCsvKabupaten"' in html
+    assert "const _EXP_KABUPATENS" in html
+    assert "_expSyncKabupatenOptions" in html
+
+
+def test_ran_capacity_raw_export_filters_by_kabupaten(auth_client):
+    """The raw Export Data CSV honours the selected City/Kabupaten."""
+    base = "/api/sow/ran_capacity-csv-export?week=202638"
+
+    all_res = auth_client.get(base)
+    all_text = all_res.get_data(as_text=True)  # consume stream before next request
+    assert all_res.status_code == 200
+    all_rows = list(csv.DictReader(io.StringIO(all_text)))
+    assert all_rows
+
+    kab = "ASMAT"
+    filtered_res = auth_client.get(base + "&kabupaten=" + quote(kab))
+    filtered_text = filtered_res.get_data(as_text=True)
+    assert filtered_res.status_code == 200
+    assert "RAN_Capacity_OKR_Export_202638-202638_ASMAT.csv" in filtered_res.headers.get("Content-Disposition", "")
+
+    rows = list(csv.DictReader(io.StringIO(filtered_text)))
+    assert rows
+    assert len(rows) < len(all_rows)
+
+    def cell(row, name):
+        return next((v for k, v in row.items() if k and k.strip().lower() == name), "")
+
+    assert all(cell(r, "kabupaten").strip().upper() == kab for r in rows)
+
+
+def test_ran_capacity_raw_export_filters_by_multiple_kabupatens(auth_client):
+    """The raw Export Data CSV supports multi-selected Cities/Kabupatens."""
+    base = "/api/sow/ran_capacity-csv-export?week=202638"
+    kab1 = "ASMAT"
+    kab2 = "BURU"
+
+    res_single1 = auth_client.get(base + "&kabupaten=" + quote(kab1))
+    text1 = res_single1.get_data(as_text=True)
+    rows1 = list(csv.DictReader(io.StringIO(text1)))
+
+    res_single2 = auth_client.get(base + "&kabupaten=" + quote(kab2))
+    text2 = res_single2.get_data(as_text=True)
+    rows2 = list(csv.DictReader(io.StringIO(text2)))
+
+    # Multi query via repeated params
+    res_multi = auth_client.get(base + "&kabupaten=" + quote(kab1) + "&kabupaten=" + quote(kab2))
+    text_multi = res_multi.get_data(as_text=True)
+    assert res_multi.status_code == 200
+    assert "RAN_Capacity_OKR_Export_202638-202638_ASMAT_BURU.csv" in res_multi.headers.get("Content-Disposition", "")
+    rows_multi = list(csv.DictReader(io.StringIO(text_multi)))
+    assert len(rows_multi) == len(rows1) + len(rows2)
+
+    def cell(row, name):
+        return next((v for k, v in row.items() if k and k.strip().lower() == name), "")
+
+    assert all(cell(r, "kabupaten").strip().upper() in (kab1, kab2) for r in rows_multi)
+
+    # Multi query via comma-separated string
+    res_comma = auth_client.get(base + "&kabupaten=" + quote(f"{kab1},{kab2}"))
+    text_comma = res_comma.get_data(as_text=True)
+    assert res_comma.status_code == 200
+    rows_comma = list(csv.DictReader(io.StringIO(text_comma)))
+    assert len(rows_comma) == len(rows_multi)
 
 
 def test_api_ran_capacity_sample(auth_client):

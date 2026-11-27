@@ -4068,22 +4068,47 @@ def _table_columns(table):
         return [r[0] for r in cur.fetchall()]
 
 
-def _stream_table_csv(table, week_col, start_yw, end_yw, filename):
+def _stream_table_csv(table, week_col, start_yw, end_yw, filename,
+                      kabupaten=None, site_ids=None):
     """Stream an exact CSV mirror of sow.<table> over the given week range.
 
     A server-side (named) cursor is used so a wide table (sow.rhi_score carries
     164 columns) is never materialised in memory. Both the SELECT list and the
     CSV header come from the live catalog, so the names and their order always
-    equal the database's own and can never drift from it.
+    equal the database's own and can never drift from it. An optional kabupaten
+    (single string or sequence of strings) narrows sow.rci_redsector, including
+    legacy rows with a blank kabupaten but a site_id already known to belong to
+    any of those kabupatens.
     """
     cols = _table_columns(table)
     if not cols:
         raise ValueError(f"Table sow.{table} does not exist")
 
     col_sql = ", ".join('"' + c.replace('"', '""') + '"' for c in cols)
+    params = [start_yw, end_yw]
+    where_sql = f"WHERE \"{week_col}\" >= %s AND \"{week_col}\" <= %s"
+
+    kabs_list = []
+    if isinstance(kabupaten, str):
+        if kabupaten.strip() and kabupaten.strip().upper() != "ALL":
+            kabs_list = [kabupaten.strip()]
+    elif isinstance(kabupaten, (list, tuple, set)):
+        kabs_list = [k.strip() for k in kabupaten if k and k.strip() and k.strip().upper() != "ALL"]
+
+    if kabs_list and "kabupaten" in cols:
+        upper_kabs = [k.upper() for k in kabs_list]
+        where_sql += ' AND (UPPER(TRIM("kabupaten")) = ANY(%s)'
+        params.append(upper_kabs)
+        if site_ids:
+            where_sql += (
+                ' OR (("kabupaten" IS NULL OR TRIM("kabupaten") = \'\') '
+                'AND "site_id" = ANY(%s))'
+            )
+            params.append(site_ids)
+        where_sql += ")"
+
     select_sql = (
-        f"SELECT {col_sql} FROM sow.\"{table}\" "
-        f"WHERE \"{week_col}\" >= %s AND \"{week_col}\" <= %s "
+        f"SELECT {col_sql} FROM sow.\"{table}\" {where_sql} "
         f"ORDER BY \"{week_col}\""
     )
 
@@ -4092,7 +4117,7 @@ def _stream_table_csv(table, week_col, start_yw, end_yw, filename):
         try:
             cur = conn.cursor(name=f"exp_{table}")
             cur.itersize = 5000
-            cur.execute(select_sql, (start_yw, end_yw))
+            cur.execute(select_sql, tuple(params))
 
             buf = io.StringIO()
             writer = csv.writer(buf)
@@ -4121,6 +4146,27 @@ def _stream_table_csv(table, week_col, start_yw, end_yw, filename):
     )
 
 
+def _kabupaten_site_ids(kabupaten):
+    """Site IDs whose data rows carry (or are healed to) the given kabupaten(s)."""
+    if not kabupaten:
+        return []
+    if isinstance(kabupaten, str):
+        kabs = [kabupaten]
+    else:
+        kabs = list(kabupaten)
+    upper_kabs = [k.strip().upper() for k in kabs if k and k.strip() and k.strip().upper() != "ALL"]
+    if not upper_kabs:
+        return []
+    with db_query(get_postgres_connection) as (conn, cur):
+        cur.execute(
+            "SELECT DISTINCT \"site_id\" FROM sow.rci_redsector "
+            "WHERE UPPER(TRIM(\"kabupaten\")) = ANY(%s) "
+            "AND \"site_id\" IS NOT NULL",
+            (upper_kabs,),
+        )
+        return [r[0] for r in cur.fetchall()]
+
+
 def _table_csv_export(key, label):
     """Shared body for the OKR table export endpoints."""
     table, week_col = EXPORT_TABLES[key]
@@ -4134,14 +4180,83 @@ def _table_csv_export(key, label):
     except (ValueError, TypeError):
         return jsonify({"status": "error", "message": "Invalid yearweek format"}), 400
 
+    raw_kabs = request.args.getlist("kabupaten")
+    kabupatens = []
+    for item in raw_kabs:
+        for part in item.split(","):
+            val = part.strip()
+            if val and val.upper() != "ALL" and val not in kabupatens:
+                kabupatens.append(val)
+
+    site_ids = (_kabupaten_site_ids(kabupatens)
+                if kabupatens and table == "rci_redsector" else None)
+
+    filename = f"{label}_Export_{start_yw}-{end_yw}"
+    if len(kabupatens) == 1:
+        slug = "".join(ch for ch in kabupatens[0].upper() if ch.isalnum() or ch in ("-", "_"))
+        if slug:
+            filename += f"_{slug[:48]}"
+    elif len(kabupatens) > 1:
+        if len(kabupatens) <= 3:
+            slugs = ["".join(ch for ch in k.upper() if ch.isalnum() or ch in ("-", "_")) for k in kabupatens]
+            slug_str = "_".join(s for s in slugs if s)
+            if len(slug_str) <= 40:
+                filename += f"_{slug_str}"
+            else:
+                filename += f"_{len(kabupatens)}Cities"
+        else:
+            filename += f"_{len(kabupatens)}Cities"
+
     try:
         return _stream_table_csv(
-            table, week_col, start_yw, end_yw,
-            f"{label}_Export_{start_yw}-{end_yw}.csv",
+            table, week_col, start_yw, end_yw, f"{filename}.csv",
+            kabupaten=kabupatens, site_ids=site_ids,
         )
     except Exception as e:
         logger.exception("Error generating %s CSV export: %s", label, e)
         return jsonify({"status": "error", "message": "Failed to generate CSV export"}), 500
+
+
+_EXPORT_KABS_CACHE = {}
+
+
+@sow.route("/api/sow/export-kabupatens", methods=["GET"])
+@login_required
+def api_sow_export_kabupatens():
+    """Distinct City/Kabupaten list for export modals (CEI, RHI, Redcov, RAN Capacity)."""
+    target = request.args.get("target", "ran_capacity").strip().lower()
+    table_info = EXPORT_TABLES.get(target)
+    table_name = table_info[0] if table_info else "rci_redsector"
+
+    now = time.time()
+    cache_key = f"kabs_{table_name}"
+    cached = _EXPORT_KABS_CACHE.get(cache_key)
+    if cached and now < cached[1]:
+        return jsonify({"status": "success", "target": target, "kabupatens": cached[0]})
+
+    try:
+        with db_query(get_postgres_connection) as (conn, cur):
+            if table_name == "red_cov":
+                cur.execute("""
+                    SELECT DISTINCT UPPER(TRIM(kabupaten))
+                    FROM sow.red_cov
+                    WHERE region = 'MALUKU DAN PAPUA'
+                      AND kabupaten IS NOT NULL AND TRIM(kabupaten) != ''
+                    ORDER BY 1
+                """)
+            else:
+                cur.execute(f"""
+                    SELECT DISTINCT UPPER(TRIM(kabupaten))
+                    FROM sow.{table_name}
+                    WHERE kabupaten IS NOT NULL AND TRIM(kabupaten) != ''
+                    ORDER BY 1
+                """)
+            kabs = [r[0] for r in cur.fetchall() if r[0]]
+            _EXPORT_KABS_CACHE[cache_key] = (kabs, now + 3600)
+            return jsonify({"status": "success", "target": target, "kabupatens": kabs})
+    except Exception as e:
+        logger.exception("Error loading kabupatens for export target %s: %s", target, e)
+        return jsonify({"status": "error", "kabupatens": []}), 500
 
 
 @sow.route('/api/sow/cei-csv-export', methods=['GET'])
@@ -4168,5 +4283,9 @@ def api_sow_redcov_csv_export():
 @sow.route('/api/sow/ran_capacity-csv-export', methods=['GET'])
 @login_required
 def api_sow_ran_capacity_csv_export():
-    """Export sow.rci_redsector — every column, filtered by week or week range."""
+    """Export sow.rci_redsector — every column, filtered by week or week range.
+
+    Optional 'kabupaten' narrows the export to one City/Kabupaten (case and
+    whitespace insensitive).
+    """
     return _table_csv_export("ran_capacity", "RAN_Capacity_OKR")

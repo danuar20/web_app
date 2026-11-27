@@ -31,7 +31,8 @@
         border: 1px solid #cbd5e1;
         border-radius: 14px;
         box-shadow: 0 24px 64px rgba(2, 6, 23, 0.38);
-        overflow: hidden;
+        overflow: visible;
+        position: relative;
         animation: expPop 0.18s ease-out;
     }
 
@@ -48,6 +49,8 @@
         padding: 15px 20px;
         background: linear-gradient(90deg, #09233D 0%, #0F3B66 58%, #18528C 100%);
         color: #ffffff;
+        border-top-left-radius: 13px;
+        border-top-right-radius: 13px;
     }
 
     .export-csv-modal .exp-title {
@@ -90,6 +93,8 @@
         flex-direction: column;
         gap: 14px;
         padding: 20px;
+        overflow: visible;
+        position: relative;
     }
 
     .export-csv-modal .exp-field {
@@ -99,8 +104,9 @@
         width: 100%;
     }
 
+    .export-csv-modal .hidden,
     .export-csv-modal .exp-field.hidden {
-        display: none;
+        display: none !important;
     }
 
     .export-csv-modal .exp-label {
@@ -169,6 +175,8 @@
         padding: 14px 20px;
         border-top: 1px solid #e2e8f0;
         background: #f8fafc;
+        border-bottom-left-radius: 13px;
+        border-bottom-right-radius: 13px;
     }
 
     .export-csv-modal .exp-btn {
@@ -243,6 +251,8 @@
     [data-theme="dark"] .export-csv-modal .exp-foot {
         background: #172033;
         border-top-color: #334155;
+        border-bottom-left-radius: 13px;
+        border-bottom-right-radius: 13px;
     }
 
     [data-theme="dark"] .export-csv-modal .exp-btn-ghost {
@@ -254,6 +264,257 @@
     [data-theme="dark"] .export-csv-modal .exp-btn-ghost:hover {
         background: #1e293b;
         border-color: #475569;
+    }
+
+    /* ── Multi-select City / Kabupaten ── */
+    .export-csv-modal .exp-ms-wrap {
+        position: relative;
+        width: 100%;
+        z-index: 100;
+    }
+
+    .export-csv-modal .exp-ms-wrap.open {
+        z-index: 1050;
+    }
+
+    .export-csv-modal .exp-ms-btn {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        text-align: left;
+        user-select: none;
+    }
+
+    .export-csv-modal .exp-ms-summary {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        flex: 1;
+    }
+
+    .export-csv-modal .exp-ms-arrow {
+        font-size: 11px;
+        color: #64748b;
+        transition: transform 0.18s ease;
+    }
+
+    .export-csv-modal .exp-ms-wrap.open .exp-ms-arrow {
+        transform: rotate(180deg);
+    }
+
+    .export-csv-modal .exp-ms-dropdown {
+        position: absolute;
+        top: calc(100% + 4px);
+        left: 0;
+        right: 0;
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        box-shadow: 0 14px 32px -4px rgba(15, 23, 42, 0.28), 0 6px 12px -2px rgba(15, 23, 42, 0.12);
+        z-index: 9999;
+        display: none;
+        flex-direction: column;
+        overflow: hidden;
+    }
+
+    .export-csv-modal .exp-ms-wrap.open .exp-ms-dropdown {
+        display: flex;
+    }
+
+    .export-csv-modal .exp-ms-wrap.dropup .exp-ms-dropdown {
+        top: auto;
+        bottom: calc(100% + 4px);
+        box-shadow: 0 -14px 32px -4px rgba(15, 23, 42, 0.28), 0 -6px 12px -2px rgba(15, 23, 42, 0.12);
+    }
+
+    .export-csv-modal .exp-ms-header {
+        padding: 8px 10px 6px;
+        border-bottom: 1px solid #e2e8f0;
+        background: #f8fafc;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    .export-csv-modal .exp-ms-search-box {
+        position: relative;
+        display: flex;
+        align-items: center;
+    }
+
+    .export-csv-modal .exp-ms-search-box i.fa-search {
+        position: absolute;
+        left: 9px;
+        font-size: 11px;
+        color: #94a3b8;
+        pointer-events: none;
+    }
+
+    .export-csv-modal .exp-ms-search-input {
+        width: 100%;
+        height: 30px;
+        padding: 0 24px 0 28px;
+        border-radius: 6px;
+        border: 1px solid #cbd5e1;
+        background: #ffffff;
+        color: #0f172a;
+        font-size: 11.5px;
+        font-weight: 500;
+        outline: none;
+        transition: border-color 0.14s ease, box-shadow 0.14s ease;
+    }
+
+    .export-csv-modal .exp-ms-search-input:focus {
+        border-color: #0284c7;
+        box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.18);
+    }
+
+    .export-csv-modal .exp-ms-clear-btn {
+        position: absolute;
+        right: 6px;
+        background: none;
+        border: none;
+        font-size: 14px;
+        color: #94a3b8;
+        cursor: pointer;
+        line-height: 1;
+        padding: 2px 4px;
+    }
+
+    .export-csv-modal .exp-ms-actions {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 6px;
+        font-size: 11px;
+    }
+
+    .export-csv-modal .exp-ms-action-link {
+        background: none;
+        border: none;
+        color: #0284c7;
+        font-size: 11px;
+        font-weight: 600;
+        cursor: pointer;
+        padding: 2px 5px;
+        border-radius: 4px;
+        transition: background 0.12s ease;
+    }
+
+    .export-csv-modal .exp-ms-action-link:hover {
+        text-decoration: underline;
+        background: rgba(2, 132, 199, 0.08);
+    }
+
+    .export-csv-modal .exp-ms-action-divider {
+        color: #cbd5e1;
+        font-size: 10px;
+    }
+
+    .export-csv-modal .exp-ms-list {
+        max-height: 170px;
+        overflow-y: auto;
+        padding: 4px 6px;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+    }
+
+    .export-csv-modal .exp-ms-item {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 5px 8px;
+        border-radius: 6px;
+        font-size: 12px;
+        font-weight: 500;
+        color: #1e293b;
+        cursor: pointer;
+        user-select: none;
+        transition: background 0.12s ease;
+    }
+
+    .export-csv-modal .exp-ms-item:hover {
+        background: #f1f5f9;
+    }
+
+    .export-csv-modal .exp-ms-item input[type="checkbox"] {
+        accent-color: #0284c7;
+        width: 14px;
+        height: 14px;
+        cursor: pointer;
+        margin: 0;
+    }
+
+    .export-csv-modal .exp-ms-item span {
+        flex: 1;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .export-csv-modal .exp-kab-badge {
+        font-size: 10px;
+        font-weight: 700;
+        color: #0284c7;
+        background: rgba(2, 132, 199, 0.1);
+        padding: 2px 7px;
+        border-radius: 10px;
+        text-transform: uppercase;
+        letter-spacing: 0.3px;
+    }
+
+    /* Multi-select Dark theme */
+    [data-theme="dark"] .export-csv-modal .exp-ms-arrow {
+        color: #94a3b8;
+    }
+
+    [data-theme="dark"] .export-csv-modal .exp-ms-dropdown {
+        background: #1e293b;
+        border-color: #334155;
+        box-shadow: 0 10px 24px -4px rgba(0, 0, 0, 0.45);
+    }
+
+    [data-theme="dark"] .export-csv-modal .exp-ms-header {
+        background: #172033;
+        border-bottom-color: #334155;
+    }
+
+    [data-theme="dark"] .export-csv-modal .exp-ms-search-input {
+        background: #0f172a;
+        border-color: #334155;
+        color: #f8fafc;
+    }
+
+    [data-theme="dark"] .export-csv-modal .exp-ms-search-input:focus {
+        border-color: #38bdf8;
+        box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.22);
+    }
+
+    [data-theme="dark"] .export-csv-modal .exp-ms-action-link {
+        color: #38bdf8;
+    }
+
+    [data-theme="dark"] .export-csv-modal .exp-ms-action-divider {
+        color: #475569;
+    }
+
+    [data-theme="dark"] .export-csv-modal .exp-ms-item {
+        color: #e2e8f0;
+    }
+
+    [data-theme="dark"] .export-csv-modal .exp-ms-item:hover {
+        background: #27354f;
+    }
+
+    [data-theme="dark"] .export-csv-modal .exp-ms-item input[type="checkbox"] {
+        accent-color: #38bdf8;
+    }
+
+    [data-theme="dark"] .export-csv-modal .exp-kab-badge {
+        background: rgba(56, 189, 248, 0.16);
+        color: #38bdf8;
     }
 </style>
 
@@ -292,9 +553,40 @@
                 <select id="exportCsvEndYw" class="exp-select"></select>
             </div>
 
+            <div class="exp-field hidden" id="cityExport">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <label class="exp-label" for="exportCsvKabBtn"><i class="fas fa-map-marker-alt"></i> City / Kabupaten</label>
+                    <span id="exportCsvKabBadge" class="exp-kab-badge">All</span>
+                </div>
+                <div class="exp-ms-wrap" id="exportCsvKabWrap">
+                    <button type="button" class="exp-select exp-ms-btn" id="exportCsvKabBtn" onclick="_expToggleKabDropdown(event)">
+                        <span id="exportCsvKabSummary" class="exp-ms-summary">All Cities / Kabupaten</span>
+                        <i class="fas fa-chevron-down exp-ms-arrow" id="exportCsvKabArrow"></i>
+                    </button>
+                    <div class="exp-ms-dropdown" id="exportCsvKabDropdown" onclick="event.stopPropagation()">
+                        <div class="exp-ms-header">
+                            <div class="exp-ms-search-box">
+                                <i class="fas fa-search"></i>
+                                <input type="text" id="exportCsvKabSearch" class="exp-ms-search-input" placeholder="Search City / Kabupaten..." oninput="_expFilterKabList(this.value)" autocomplete="off">
+                                <button type="button" class="exp-ms-clear-btn" id="exportCsvKabSearchClear" onclick="_expClearKabSearch()" title="Clear search" style="display: none;">&times;</button>
+                            </div>
+                            <div class="exp-ms-actions">
+                                <button type="button" class="exp-ms-action-link" onclick="_expSelectAllKab(true)">Select All</button>
+                                <span class="exp-ms-action-divider">•</span>
+                                <button type="button" class="exp-ms-action-link" onclick="_expSelectAllKab(false)">Clear</button>
+                            </div>
+                        </div>
+                        <div class="exp-ms-list" id="exportCsvKabList">
+                            <!-- Checkbox items rendered via JS -->
+                        </div>
+                    </div>
+                </div>
+                <select id="exportCsvKabupaten" class="hidden" style="display: none !important;" multiple aria-hidden="true"></select>
+            </div>
+
             <div class="exp-hint">
                 <i class="fas fa-circle-info"></i>
-                <span>The file downloads as CSV using the weeks available on this page.</span>
+                <span>The file downloads as CSV using the weeks available on this page. Data can also be filtered by one or multiple Cities / Kabupaten.</span>
             </div>
         </div>
 
@@ -309,6 +601,188 @@
 
 <script>
     let currentExportTarget = '';
+
+    /* City/Kabupaten options are injected by the RAN Capacity page route.
+       The filter is meaningful only for the raw RAN Capacity CSV export. */
+    const SOW_EXPORT_TARGETS_WITH_CITY = ['ran_capacity', 'cei', 'rhi', 'redcov'];
+    const _EXP_KABUPATENS = {{ kabupatens|default([])|tojson }};
+    const _EXP_KABS_CACHE = {};
+
+    function _expPopulateKabList(names) {
+        const list = document.getElementById('exportCsvKabList');
+        const hiddenSelect = document.getElementById('exportCsvKabupaten');
+        if (!list) return;
+
+        list.innerHTML = '';
+        if (hiddenSelect) hiddenSelect.innerHTML = '';
+
+        if (!Array.isArray(names) || names.length === 0) return;
+
+        names.forEach(function (kab) {
+            const name = (kab == null ? '' : String(kab)).trim();
+            if (!name) return;
+
+            const label = document.createElement('label');
+            label.className = 'exp-ms-item';
+            label.setAttribute('data-kab', name);
+
+            const cb = document.createElement('input');
+            cb.type = 'checkbox';
+            cb.className = 'exp-kab-cb';
+            cb.value = name;
+            cb.onchange = _expOnKabChange;
+
+            const textSpan = document.createElement('span');
+            textSpan.textContent = name;
+            textSpan.title = name;
+
+            label.appendChild(cb);
+            label.appendChild(textSpan);
+            list.appendChild(label);
+
+            if (hiddenSelect) {
+                const opt = document.createElement('option');
+                opt.value = name;
+                opt.textContent = name;
+                hiddenSelect.appendChild(opt);
+            }
+        });
+
+        _expClearKabSearch();
+        _expOnKabChange();
+    }
+
+    function _expToggleKabDropdown(event) {
+        if (event) event.stopPropagation();
+        const wrap = document.getElementById('exportCsvKabWrap');
+        if (!wrap) return;
+        const willOpen = !wrap.classList.contains('open');
+        if (willOpen) {
+            const rect = wrap.getBoundingClientRect();
+            const spaceBelow = window.innerHeight - rect.bottom;
+            const spaceAbove = rect.top;
+            if (spaceBelow < 250 && spaceAbove > spaceBelow) {
+                wrap.classList.add('dropup');
+            } else {
+                wrap.classList.remove('dropup');
+            }
+            wrap.classList.add('open');
+            const searchInput = document.getElementById('exportCsvKabSearch');
+            if (searchInput) {
+                setTimeout(function () { searchInput.focus(); }, 50);
+            }
+        } else {
+            wrap.classList.remove('open');
+            wrap.classList.remove('dropup');
+        }
+    }
+
+    function _expCloseKabDropdown() {
+        const wrap = document.getElementById('exportCsvKabWrap');
+        if (wrap) {
+            wrap.classList.remove('open');
+            wrap.classList.remove('dropup');
+        }
+    }
+
+    function _expFilterKabList(val) {
+        const query = (val || '').trim().toUpperCase();
+        const clearBtn = document.getElementById('exportCsvKabSearchClear');
+        if (clearBtn) clearBtn.style.display = query ? 'block' : 'none';
+
+        const items = document.querySelectorAll('#exportCsvKabList .exp-ms-item');
+        items.forEach(function (item) {
+            const text = (item.getAttribute('data-kab') || '').toUpperCase();
+            item.style.display = (!query || text.indexOf(query) !== -1) ? 'flex' : 'none';
+        });
+    }
+
+    function _expClearKabSearch() {
+        const input = document.getElementById('exportCsvKabSearch');
+        if (input) {
+            input.value = '';
+            _expFilterKabList('');
+            input.focus();
+        }
+    }
+
+    function _expOnKabChange() {
+        const cbs = Array.from(document.querySelectorAll('#exportCsvKabList .exp-kab-cb'));
+        const checked = cbs.filter(function (cb) { return cb.checked; });
+        const summary = document.getElementById('exportCsvKabSummary');
+        const badge = document.getElementById('exportCsvKabBadge');
+        const hiddenSelect = document.getElementById('exportCsvKabupaten');
+
+        if (hiddenSelect) {
+            Array.from(hiddenSelect.options).forEach(function (opt) {
+                opt.selected = checked.some(function (cb) { return cb.value === opt.value; });
+            });
+        }
+
+        if (checked.length === 0 || checked.length === cbs.length) {
+            if (summary) summary.textContent = 'All Cities / Kabupaten';
+            if (badge) badge.textContent = (checked.length === cbs.length && cbs.length > 0) ? ('All (' + cbs.length + ')') : 'All';
+        } else if (checked.length === 1) {
+            if (summary) summary.textContent = checked[0].value;
+            if (badge) badge.textContent = '1 City';
+        } else if (checked.length === 2) {
+            if (summary) summary.textContent = checked[0].value + ', ' + checked[1].value;
+            if (badge) badge.textContent = '2 Cities';
+        } else {
+            if (summary) summary.textContent = checked[0].value + ', ' + checked[1].value + ' +' + (checked.length - 2) + ' more';
+            if (badge) badge.textContent = checked.length + ' Cities';
+        }
+    }
+
+    function _expSelectAllKab(checkAll) {
+        const cbs = Array.from(document.querySelectorAll('#exportCsvKabList .exp-kab-cb'));
+        cbs.forEach(function (cb) {
+            const parent = cb.closest('.exp-ms-item');
+            if (!parent || parent.style.display !== 'none') {
+                cb.checked = checkAll;
+            }
+        });
+        _expOnKabChange();
+    }
+
+    function _expSyncKabupatenOptions(target) {
+        const wrapper = document.getElementById('cityExport');
+        const list = document.getElementById('exportCsvKabList');
+        if (!wrapper) return;
+
+        const showCityFilter = SOW_EXPORT_TARGETS_WITH_CITY.indexOf(target) !== -1;
+        wrapper.classList.toggle('hidden', !showCityFilter);
+        _expCloseKabDropdown();
+        if (!showCityFilter || !list) return;
+
+        // If current page context supplies kabupatens
+        if (Array.isArray(_EXP_KABUPATENS) && _EXP_KABUPATENS.length > 0) {
+            if (list.children.length === 0) {
+                _expPopulateKabList(_EXP_KABUPATENS);
+            }
+            return;
+        }
+
+        // Cache hit
+        if (_EXP_KABS_CACHE[target]) {
+            _expPopulateKabList(_EXP_KABS_CACHE[target]);
+            return;
+        }
+
+        // Dynamic API fallback
+        fetch('/api/sow/export-kabupatens?target=' + encodeURIComponent(target))
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+                if (data && data.status === 'success' && Array.isArray(data.kabupatens)) {
+                    _EXP_KABS_CACHE[target] = data.kabupatens;
+                    _expPopulateKabList(data.kabupatens);
+                }
+            })
+            .catch(function (err) {
+                console.warn('Failed to load kabupatens for ' + target, err);
+            });
+    }
+
 
     /* Resolve the page's real week dropdowns. CEI & RHI name their selects
        trendStartWeek / trendEndWeek / gaugeWeek / compWeek, so those are the
@@ -325,6 +799,7 @@
 
     function openExportCsvModal(target) {
         currentExportTarget = target;
+        _expSyncKabupatenOptions(target);
 
         const modal = document.getElementById('exportCsvModal');
         const singleWeekDiv = document.getElementById('singleWeekExport');
@@ -374,6 +849,7 @@
     function closeExportCsvModal() {
         const modal = document.getElementById('exportCsvModal');
         if (modal) modal.classList.remove('open');
+        _expCloseKabDropdown();
     }
 
     function updateCsvExportOptions() {
@@ -408,6 +884,16 @@
             url += 'start_week=' + encodeURIComponent(a) + '&end_week=' + encodeURIComponent(b);
         }
 
+        if (SOW_EXPORT_TARGETS_WITH_CITY.indexOf(currentExportTarget) !== -1) {
+            const checkedCbs = Array.from(document.querySelectorAll('#exportCsvKabList .exp-kab-cb:checked'));
+            const allCbs = Array.from(document.querySelectorAll('#exportCsvKabList .exp-kab-cb'));
+            if (checkedCbs.length > 0 && checkedCbs.length < allCbs.length) {
+                checkedCbs.forEach(function (cb) {
+                    url += '&kabupaten=' + encodeURIComponent(cb.value);
+                });
+            }
+        }
+
         window.location.href = url;
         closeExportCsvModal();
     }
@@ -416,8 +902,16 @@
     document.addEventListener('click', function (e) {
         const modal = document.getElementById('exportCsvModal');
         if (modal && e.target === modal) closeExportCsvModal();
+
+        const kabWrap = document.getElementById('exportCsvKabWrap');
+        if (kabWrap && !kabWrap.contains(e.target)) {
+            _expCloseKabDropdown();
+        }
     });
     document.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape') closeExportCsvModal();
+        if (e.key === 'Escape') {
+            _expCloseKabDropdown();
+            closeExportCsvModal();
+        }
     });
 </script>
