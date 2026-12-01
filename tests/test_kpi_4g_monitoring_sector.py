@@ -1,10 +1,12 @@
 import pytest
 import os
 from unittest.mock import patch, MagicMock
-from app import create_app
+from app import create_app, cache
 from app.routes.kpi_4g_monitoring_routes import (
     extract_sector_code,
     get_4g_sector_and_band,
+    _parse_hour,
+    _build_hour_bounds,
 )
 
 @pytest.fixture
@@ -12,6 +14,7 @@ def client():
     app = create_app()
     app.config["TESTING"] = True
     app.config["WTF_CSRF_ENABLED"] = False
+    cache.init_app(app, config={"CACHE_TYPE": "NullCache"})
     with app.test_client() as client:
         with client.session_transaction() as sess:
             sess["user_id"] = 1
@@ -135,3 +138,167 @@ def test_sector_data_bdbh_indoor_macro_separation(client):
         p_data = data["daily"]["data"]["payloadChart"]
         assert p_data["AMB004 S1|L1800 IL-11"] == [5.5]
         assert p_data["AMB004 S1|L1800 ML-11"] == [55.0]
+
+
+def test_parse_hour_and_bounds():
+    assert _parse_hour(None, default=0) == "00"
+    assert _parse_hour("", default=23) == "23"
+    assert _parse_hour("8") == "08"
+    assert _parse_hour("08:00") == "08"
+    assert _parse_hour(17) == "17"
+    assert _parse_hour(-5) == "00"
+    assert _parse_hour(99) == "23"
+    assert _parse_hour("bad", default=12) == "12"
+
+    start_ts, end_ts = _build_hour_bounds("2026-10-20", "2026-10-22", "08", "17")
+    assert start_ts == "2026-10-20 08:00:00"
+    assert end_ts == "2026-10-22 17:59:59"
+
+
+def test_site_hourly_and_cluster_hour_bounds(client):
+    mock_rows_hourly = [
+        ("2026-10-22 08:00", "AMB004", 12.34),
+        ("2026-10-22 17:00", "AMB004", 23.45),
+    ]
+    with patch("app.routes.kpi_4g_monitoring_routes.db_query") as mock_db:
+        mock_conn = MagicMock()
+        mock_cur = MagicMock()
+        mock_db.return_value.__enter__.return_value = (mock_conn, mock_cur)
+        mock_cur.fetchall.return_value = mock_rows_hourly
+
+        res = client.post(
+            "/api/kpi_4g_monitoring/hourly",
+            json={
+                "tab": "site",
+                "from_date": "2026-10-22",
+                "to_date": "2026-10-22",
+                "from_hour": "08",
+                "to_hour": "17",
+                "granularity": "hourly",
+                "entities": ["AMB004"],
+                "kpis": ["payloadChart"],
+            },
+        )
+        assert res.status_code == 200
+        select_calls = [c[0] for c in mock_cur.execute.call_args_list if "SELECT" in c[0][0]]
+        assert len(select_calls) == 1
+        sql, params = select_calls[0]
+        assert "datehour >= %s::timestamp AND datehour <= %s::timestamp" in sql
+        assert list(params) == [
+            "2026-10-22",
+            "2026-10-22",
+            "2026-10-22 08:00:00",
+            "2026-10-22 17:59:59",
+            ["AMB004"],
+        ]
+        body = res.get_json()
+        assert body["labels"] == ["2026-10-22 08:00", "2026-10-22 17:00"]
+
+    mock_rows_cluster = [
+        ("2026-10-22 06:00", 40.0),
+        ("2026-10-22 20:00", 50.0),
+    ]
+    with patch("app.routes.kpi_4g_monitoring_routes.db_query") as mock_db:
+        mock_conn = MagicMock()
+        mock_cur = MagicMock()
+        mock_db.return_value.__enter__.return_value = (mock_conn, mock_cur)
+        mock_cur.fetchall.return_value = mock_rows_cluster
+
+        res = client.post(
+            "/api/kpi_4g_monitoring/site_cluster",
+            json={
+                "from_date": "2026-10-22",
+                "to_date": "2026-10-22",
+                "from_hour": "06",
+                "to_hour": "20",
+                "granularity": "hourly",
+                "sites": ["AMB004", "AMB005"],
+                "kpis": ["payloadChart"],
+            },
+        )
+        assert res.status_code == 200
+        select_calls = [c[0] for c in mock_cur.execute.call_args_list if "SELECT" in c[0][0]]
+        assert len(select_calls) == 1
+        sql, params = select_calls[0]
+        assert "datehour >= %s::timestamp AND datehour <= %s::timestamp" in sql
+        assert list(params) == [
+            "2026-10-22",
+            "2026-10-22",
+            "2026-10-22 06:00:00",
+            "2026-10-22 20:59:59",
+            ["AMB004", "AMB005"],
+        ]
+
+
+def test_sector_and_bdbh_hourly_sql_uses_hour_bounds(client):
+    with patch("app.routes.kpi_4g_monitoring_routes.db_query") as mock_db:
+        mock_conn = MagicMock()
+        mock_cur = MagicMock()
+        mock_db.return_value.__enter__.return_value = (mock_conn, mock_cur)
+        mock_cur.fetchall.side_effect = [
+            [("2026-10-22 09:00", "AMB004", "11", "E_AMB004ML1_Sitanala-DMT_ML01", 8.5)],
+            [("2026-10-22", "AMB004", "11", "E_AMB004ML1_Sitanala-DMT_ML01", 66.95)],
+        ]
+
+        res = client.post(
+            "/api/kpi_4g_monitoring/sector_data",
+            json={
+                "from_date": "2026-10-22",
+                "to_date": "2026-10-22",
+                "from_hour": "09",
+                "to_hour": "18",
+                "sites": ["AMB004"],
+                "kpis": ["payloadChart"],
+            },
+        )
+        assert res.status_code == 200
+        select_calls = [c[0] for c in mock_cur.execute.call_args_list if "SELECT" in c[0][0]]
+        assert len(select_calls) == 2
+        hourly_sql, hourly_params = select_calls[0]
+        daily_sql, daily_params = select_calls[1]
+        assert "datehour >= %s::timestamp AND datehour <= %s::timestamp" in hourly_sql
+        assert list(hourly_params) == [
+            "2026-10-22",
+            "2026-10-22",
+            "2026-10-22 09:00:00",
+            "2026-10-22 18:59:59",
+            ["AMB004"],
+        ]
+        assert "datehour >=" not in daily_sql
+        assert list(daily_params) == ["2026-10-22", "2026-10-22", ["AMB004"]]
+        assert "hourly" in res.get_json() and "daily" in res.get_json()
+
+    with patch("app.routes.kpi_4g_monitoring_routes.db_query") as mock_db:
+        mock_conn = MagicMock()
+        mock_cur = MagicMock()
+        mock_db.return_value.__enter__.return_value = (mock_conn, mock_cur)
+        mock_cur.fetchall.side_effect = [
+            [("2026-10-22 10:00", "AMB004", "11", "E_AMB004ML1_Sitanala-DMT_ML01", 10.2)],
+            [("2026-10-22", "AMB004", "11", "E_AMB004ML1_Sitanala-DMT_ML01", 55.0)],
+        ]
+
+        res = client.post(
+            "/api/kpi_4g_monitoring/sector_data_bdbh",
+            json={
+                "from_date": "2026-10-22",
+                "to_date": "2026-10-22",
+                "from_hour": "09",
+                "to_hour": "18",
+                "sites": ["AMB004"],
+                "kpis": ["payloadChart"],
+            },
+        )
+        assert res.status_code == 200
+        select_calls = [c[0] for c in mock_cur.execute.call_args_list if "SELECT" in c[0][0]]
+        assert len(select_calls) == 2
+        hourly_sql, hourly_params = select_calls[0]
+        _, daily_params = select_calls[1]
+        assert '"Time" >= %s::timestamp AND "Time" <= %s::timestamp' in hourly_sql
+        assert list(hourly_params) == [
+            "2026-10-22",
+            "2026-10-22",
+            "2026-10-22 09:00:00",
+            "2026-10-22 18:59:59",
+            ["AMB004"],
+        ]
+        assert list(daily_params) == ["2026-10-22", "2026-10-22", ["AMB004"]]

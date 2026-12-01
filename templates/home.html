@@ -755,6 +755,7 @@
     <div>
         <div class="dash-section-title"><i class="fas fa-bolt"></i> Quick Access</div>
         <div class="dash-quick-grid">
+            {% if session.get('role') != 'guest' %}
             <a href="/productivity" class="dash-quick-link">
                 <div class="dash-quick-icon"><i class="fas fa-chart-line"></i></div>
                 <div class="dash-quick-text">
@@ -762,6 +763,7 @@
                     <div class="dash-quick-desc">Trend YoY</div>
                 </div>
             </a>
+            {% endif %}
             <a href="/kpi_2g_monitoring" class="dash-quick-link">
                 <div class="dash-quick-icon"><i class="fas fa-broadcast-tower"></i></div>
                 <div class="dash-quick-text">
@@ -783,6 +785,7 @@
                     <div class="dash-quick-desc">Monitoring 5G performance</div>
                 </div>
             </a>
+            {% if session.get('role') != 'guest' %}
             <a href="/dashboard_4g" class="dash-quick-link">
                 <div class="dash-quick-icon"><i class="fas fa-chart-bar"></i></div>
                 <div class="dash-quick-text">
@@ -818,6 +821,7 @@
                     <div class="dash-quick-desc">Kathrein-calculator</div>
                 </div>
             </a>
+            {% endif %}
         </div>
     </div>
 

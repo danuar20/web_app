@@ -19,6 +19,28 @@ def make_post_cache_key(*args, **kwargs):
 
 
 
+def _parse_hour(val, default="00"):
+    """Validate an hour value ('00'..'23'); fall back to default."""
+    if val is None or val == "":
+        return default
+    try:
+        h = int(str(val).strip().split(":")[0])
+        if 0 <= h <= 23:
+            return f"{h:02d}"
+    except (ValueError, TypeError):
+        pass
+    return default
+
+
+def _build_hour_bounds(from_date, to_date, from_hour="00", to_hour="23"):
+    """Build inclusive timestamp bounds for datehour queries:
+    from_ts = 'YYYY-MM-DD HH:00:00', to_ts = 'YYYY-MM-DD HH:59:59'.
+    """
+    fh = _parse_hour(from_hour, "00")
+    th = _parse_hour(to_hour, "23")
+    return f"{from_date} {fh}:00:00", f"{to_date} {th}:59:59"
+
+
 # ── KPI Definitions ─────────────────────────────────────────────────────────────
 # (chart_id, label, unit, y_min, y_max, sql_expr, is_lower_better)
 ALL_KPI_DEFS = [
@@ -129,6 +151,8 @@ def kpi_2g_monitoring():
 
     from_date  = request.args.get("from_date", _saved.get("from_date", ""))
     to_date    = request.args.get("to_date",   _saved.get("to_date", ""))
+    from_hour  = _parse_hour(request.args.get("from_hour", _saved.get("from_hour", "00")), "00")
+    to_hour    = _parse_hour(request.args.get("to_hour",   _saved.get("to_hour",   "23")), "23")
     submitted  = request.args.get("submitted", "1" if _saved else "0") == "1"
     sel_kpis   = request.args.getlist("kpi") or list(_saved.get("kpis") or [])
 
@@ -409,6 +433,7 @@ def kpi_2g_monitoring():
 
     if query_done:
         remember_view("kpi_2g_monitoring", from_date=from_date, to_date=to_date,
+                      from_hour=from_hour, to_hour=to_hour,
                       kpis=sel_kpis, submitted=True)
 
     sess_id = session.get("session_id") or f"user_{session.get('username')}"
@@ -420,6 +445,8 @@ def kpi_2g_monitoring():
         username=session["username"],
         from_date=from_date or default_fr,
         to_date=to_date or default_to,
+        from_hour=from_hour,
+        to_hour=to_hour,
         default_fr=default_fr,
         default_to=default_to,
         sel_kpis=sel_kpis,
@@ -451,6 +478,8 @@ def api_kpi_2g_hourly():
     data = request.get_json()
     from_date = data.get("from_date")
     to_date = data.get("to_date")
+    from_hour = _parse_hour(data.get("from_hour"), "00")
+    to_hour = _parse_hour(data.get("to_hour"), "23")
     tab = data.get("tab") # regional, nop, city, bsc, site
     entities = data.get("entities", [])
     kpi_ids = data.get("kpis", [])
@@ -476,27 +505,27 @@ def api_kpi_2g_hourly():
             if tab == "regional":
                 group_col = "'Regional'"
                 where_clause = ""
-                params = [from_date, to_date]
+                entity_params = []
             elif tab == "nop":
                 group_col = "nsa"
                 where_clause = "AND nsa = ANY(%s)"
-                params = [from_date, to_date, entities]
+                entity_params = [entities]
             elif tab == "city":
                 group_col = "city"
                 where_clause = "AND city = ANY(%s)"
-                params = [from_date, to_date, entities]
+                entity_params = [entities]
             elif tab == "bsc":
                 group_col = "me_name"
                 where_clause = "AND me_name = ANY(%s)"
-                params = [from_date, to_date, entities]
+                entity_params = [entities]
             elif tab == "site":
                 group_col = "siteid"
                 where_clause = "AND siteid = ANY(%s)"
-                params = [from_date, to_date, entities]
+                entity_params = [entities]
             elif tab == "sector":
                 group_col = "site"
                 where_clause = "AND site = ANY(%s)"
-                params = [from_date, to_date, entities]
+                entity_params = [entities]
             else:
                 return jsonify({"error": "Invalid tab"}), 400
             
@@ -505,13 +534,16 @@ def api_kpi_2g_hourly():
                 group_by = "datehour, dt_label, dimension"
                 order_by = "datehour"
                 table_name = '"2g_kpi_zte"'
-                date_filter_col = 'date'
+                from_ts, to_ts = _build_hour_bounds(from_date, to_date, from_hour, to_hour)
+                date_where = "date >= %s::date AND date <= %s::date AND datehour >= %s::timestamp AND datehour <= %s::timestamp"
+                params = [from_date, to_date, from_ts, to_ts] + entity_params
             else:
                 date_col = "TO_CHAR(kpi_date, 'YYYY-MM-DD')"
                 group_by = "kpi_date, dt_label, dimension"
                 order_by = "kpi_date"
                 table_name = '"2g_kpi_zte_daily"'
-                date_filter_col = 'kpi_date'
+                date_where = "kpi_date >= %s::date AND kpi_date <= %s::date"
+                params = [from_date, to_date] + entity_params
 
             sql = f"""
                 SELECT 
@@ -519,7 +551,7 @@ def api_kpi_2g_hourly():
                     {group_col} as dimension,
                     {kpi_selects}
                 FROM {table_name}
-                WHERE {date_filter_col} >= %s::date AND {date_filter_col} <= %s::date
+                WHERE {date_where}
                   {where_clause}
                 GROUP BY {group_by}
                 ORDER BY {order_by}
@@ -574,6 +606,8 @@ def api_kpi_2g_site_cluster():
         
     from_date   = req.get('from_date')
     to_date     = req.get('to_date')
+    from_hour   = _parse_hour(req.get('from_hour'), '00')
+    to_hour     = _parse_hour(req.get('to_hour'), '23')
     sites       = req.get('sites', [])
     granularity = req.get('granularity', 'daily')
     sel_kpis    = req.get('kpis', [])
@@ -599,26 +633,29 @@ def api_kpi_2g_site_cluster():
                 group_by = "datehour, dt_label"
                 order_by = "datehour"
                 table_name = '"2g_kpi_zte"'
-                date_filter_col = 'date'
+                from_ts, to_ts = _build_hour_bounds(from_date, to_date, from_hour, to_hour)
+                date_where = "date >= %s::date AND date <= %s::date AND datehour >= %s::timestamp AND datehour <= %s::timestamp"
+                params = [from_date, to_date, from_ts, to_ts, sites]
             else:
                 date_col = "TO_CHAR(kpi_date, 'YYYY-MM-DD')"
                 group_by = "kpi_date, dt_label"
                 order_by = "kpi_date"
                 table_name = '"2g_kpi_zte_daily"'
-                date_filter_col = 'kpi_date'
+                date_where = "kpi_date >= %s::date AND kpi_date <= %s::date"
+                params = [from_date, to_date, sites]
             
             sql = f"""
                 SELECT 
                     {date_col} as dt_label,
                     {kpi_selects}
                 FROM {table_name}
-                WHERE {date_filter_col} >= %s::date AND {date_filter_col} <= %s::date
+                WHERE {date_where}
                   AND siteid = ANY(%s)
                 GROUP BY {group_by}
                 ORDER BY {order_by}
             """
         
-            cur.execute(sql, [from_date, to_date, sites])
+            cur.execute(sql, params)
             rows = cur.fetchall()
         
             labels_set = set()
@@ -661,6 +698,8 @@ def api_kpi_2g_sector_data():
     req = request.json
     from_date = req.get('from_date')
     to_date = req.get('to_date')
+    from_hour = _parse_hour(req.get('from_hour'), '00')
+    to_hour = _parse_hour(req.get('to_hour'), '23')
     sites = req.get('sites', [])
     sel_kpis = req.get('kpis', [])
     
@@ -682,6 +721,7 @@ def api_kpi_2g_sector_data():
             # But in kpi_2g_monitoring ALL_KPI_DEFS has sql_expr at index 5.
             # Let's check kpi_selects... it should be the same.
             kpi_selects = ",\n            ".join([f"{k[5]} AS {k[0]}" for k in kpi_defs])
+            from_ts, to_ts = _build_hour_bounds(from_date, to_date, from_hour, to_hour)
         
             # 1. Fetch Hourly
             sql_hourly = f'''
@@ -692,12 +732,13 @@ def api_kpi_2g_sector_data():
                     "Tech" AS tech,
                     {kpi_selects}
                 FROM "2g_kpi_zte"
-                WHERE datehour >= %s::date AND datehour < (%s::date + interval '1 day')
+                WHERE date >= %s::date AND date <= %s::date
+                  AND datehour >= %s::timestamp AND datehour <= %s::timestamp
                   AND siteid = ANY(%s)
                 GROUP BY datehour, siteid, bts_name, sector, "Tech"
                 ORDER BY datehour
             '''
-            cur.execute(sql_hourly, [from_date, to_date, sites])
+            cur.execute(sql_hourly, [from_date, to_date, from_ts, to_ts, sites])
             rows_hourly = cur.fetchall()
         
             # 2. Fetch Daily

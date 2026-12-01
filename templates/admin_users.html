@@ -376,7 +376,7 @@ td { padding: 12px 14px; vertical-align: middle; }
 
 .role-radio-group {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(3, 1fr);
     gap: 10px;
 }
 .role-card-opt {
@@ -579,6 +579,8 @@ td { padding: 12px 14px; vertical-align: middle; }
                     <td>
                         {% if u.role == 'admin' %}
                         <span class="pill pill-blue"><i class="fas fa-crown"></i> Admin</span>
+                        {% elif u.role == 'guest' %}
+                        <span class="pill pill-orange"><i class="fas fa-user-tag"></i> Guest</span>
                         {% else %}
                         <span class="pill pill-gray"><i class="fas fa-eye"></i> Viewer</span>
                         {% endif %}
@@ -747,6 +749,11 @@ td { padding: 12px 14px; vertical-align: middle; }
                                 <div class="role-title"><i class="fas fa-eye" style="color:#8899aa"></i> Viewer</div>
                                 <div class="role-desc">Standard access to network dashboards & KPIs</div>
                             </label>
+                            <label class="role-card-opt" id="roleGuestCard" onclick="selectRole('guest')">
+                                <input type="radio" name="role" value="guest">
+                                <div class="role-title"><i class="fas fa-user-tag" style="color:#ff8c00"></i> Guest</div>
+                                <div class="role-desc">Home &amp; KPI Monitoring (2G, 4G, 5G) only</div>
+                            </label>
                             <label class="role-card-opt" id="roleAdminCard" onclick="selectRole('admin')">
                                 <input type="radio" name="role" value="admin">
                                 <div class="role-title"><i class="fas fa-crown" style="color:#4facfe"></i> Admin</div>
@@ -894,28 +901,23 @@ function handleModalBackdropClick(event) {
 
 // ── Role Selection in Modal ───────────────────────────────────────────────────
 function selectRole(role) {
-    var viewerCard = document.getElementById("roleViewerCard");
-    var adminCard  = document.getElementById("roleAdminCard");
-    
-    if (role === 'admin') {
-        if (adminCard) {
-            adminCard.classList.add("selected");
-            var r = adminCard.querySelector('input[type="radio"]');
-            if (r) r.checked = true;
+    var cards = {
+        viewer: document.getElementById("roleViewerCard"),
+        guest:  document.getElementById("roleGuestCard"),
+        admin:  document.getElementById("roleAdminCard")
+    };
+    var targetRole = cards[role] ? role : "viewer";
+    Object.keys(cards).forEach(function(key) {
+        var card = cards[key];
+        if (!card) return;
+        var radio = card.querySelector('input[type="radio"]');
+        if (key === targetRole) {
+            card.classList.add("selected");
+            if (radio) radio.checked = true;
+        } else {
+            card.classList.remove("selected");
         }
-        if (viewerCard) {
-            viewerCard.classList.remove("selected");
-        }
-    } else {
-        if (viewerCard) {
-            viewerCard.classList.add("selected");
-            var r = viewerCard.querySelector('input[type="radio"]');
-            if (r) r.checked = true;
-        }
-        if (adminCard) {
-            adminCard.classList.remove("selected");
-        }
-    }
+    });
 }
 
 // ── Password Visibility Toggle ────────────────────────────────────────────────

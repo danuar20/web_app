@@ -14,6 +14,28 @@ kpi5g_monitoring = Blueprint("kpi5g_monitoring", __name__)
 import re
 
 
+def _parse_hour(val, default="00"):
+    """Validate an hour value ('00'..'23'); fall back to default."""
+    if val is None or val == "":
+        return default
+    try:
+        h = int(str(val).strip().split(":")[0])
+        if 0 <= h <= 23:
+            return f"{h:02d}"
+    except (ValueError, TypeError):
+        pass
+    return default
+
+
+def _build_hour_bounds(from_date, to_date, from_hour="00", to_hour="23"):
+    """Build inclusive timestamp bounds for datehour queries:
+    from_ts = 'YYYY-MM-DD HH:00:00', to_ts = 'YYYY-MM-DD HH:59:59'.
+    """
+    fh = _parse_hour(from_hour, "00")
+    th = _parse_hour(to_hour, "23")
+    return f"{from_date} {fh}:00:00", f"{to_date} {th}:59:59"
+
+
 BAND_SQL_EXPR = """CASE RIGHT(SPLIT_PART(cellid::text, '.', 1), 1)
     WHEN '1' THEN 'NR1800'
     WHEN '2' THEN 'NR900'
@@ -94,6 +116,8 @@ def kpi_5g_monitoring():
 
     from_date  = request.args.get("from_date", _saved.get("from_date", ""))
     to_date    = request.args.get("to_date",   _saved.get("to_date", ""))
+    from_hour  = _parse_hour(request.args.get("from_hour", _saved.get("from_hour", "00")), "00")
+    to_hour    = _parse_hour(request.args.get("to_hour",   _saved.get("to_hour",   "23")), "23")
     submitted  = request.args.get("submitted", "1" if _saved else "0") == "1"
     sel_kpis   = request.args.getlist("kpi") or list(_saved.get("kpis") or [])
 
@@ -345,6 +369,7 @@ def kpi_5g_monitoring():
 
     if query_done:
         remember_view("kpi_5g_monitoring", from_date=from_date, to_date=to_date,
+                      from_hour=from_hour, to_hour=to_hour,
                       kpis=sel_kpis, submitted=True)
 
     sess_id = session.get("session_id") or f"user_{session.get('username')}"
@@ -356,6 +381,8 @@ def kpi_5g_monitoring():
         username=session.get("username", "User"),
         from_date=from_date or default_fr,
         to_date=to_date or default_to,
+        from_hour=from_hour,
+        to_hour=to_hour,
         default_fr=default_fr,
         default_to=default_to,
         sel_kpis=sel_kpis,
@@ -389,6 +416,8 @@ def api_kpi_5g_monitoring_hourly():
     data = request.get_json()
     from_date = data.get("from_date")
     to_date = data.get("to_date")
+    from_hour = _parse_hour(data.get("from_hour"), "00")
+    to_hour = _parse_hour(data.get("to_hour"), "23")
     tab = data.get("tab") 
     entities = data.get("entities", [])
     kpi_ids = data.get("kpis", [])
@@ -414,23 +443,23 @@ def api_kpi_5g_monitoring_hourly():
             if tab == "regional":
                 group_col = "'Regional'"
                 where_clause = ""
-                params = [from_date, to_date]
+                entity_params = []
             elif tab == "nop":
                 group_col = "nsa"
                 where_clause = "AND nsa = ANY(%s)"
-                params = [from_date, to_date, entities]
+                entity_params = [entities]
             elif tab == "city":
                 group_col = "city"
                 where_clause = "AND city = ANY(%s)"
-                params = [from_date, to_date, entities]
+                entity_params = [entities]
             elif tab == "subnet":
                 group_col = "subnetwork_name"
                 where_clause = "AND subnetwork_name = ANY(%s)"
-                params = [from_date, to_date, entities]
+                entity_params = [entities]
             elif tab == "site":
                 group_col = "siteid"
                 where_clause = "AND siteid = ANY(%s)"
-                params = [from_date, to_date, entities]
+                entity_params = [entities]
             else:
                 return jsonify({"error": "Invalid tab"}), 400
             
@@ -438,10 +467,15 @@ def api_kpi_5g_monitoring_hourly():
                 date_col = "TO_CHAR(datehour, 'YYYY-MM-DD HH24:MI')"
                 group_by_base = "datehour, dt_label"
                 order_by_base = "datehour"
+                from_ts, to_ts = _build_hour_bounds(from_date, to_date, from_hour, to_hour)
+                date_where = "datehour >= %s::timestamp AND datehour <= %s::timestamp"
+                params = [from_ts, to_ts] + entity_params
             else:
                 date_col = "TO_CHAR(datehour::date, 'YYYY-MM-DD')"
                 group_by_base = "datehour::date, dt_label"
                 order_by_base = "datehour::date"
+                date_where = "datehour::date >= %s::date AND datehour::date <= %s::date"
+                params = [from_date, to_date] + entity_params
 
             if level == "band":
                 if tab == "regional":
@@ -451,7 +485,7 @@ def api_kpi_5g_monitoring_hourly():
                             {BAND_SQL_EXPR} as band,
                             {kpi_selects}
                         FROM "5g_kpi_zte"
-                        WHERE datehour::date >= %s::date AND datehour::date <= %s::date
+                        WHERE {date_where}
                           AND {BAND_SQL_EXPR} != 'Unknown'
                         GROUP BY {group_by_base}, band
                         ORDER BY {order_by_base}, band
@@ -464,7 +498,7 @@ def api_kpi_5g_monitoring_hourly():
                             {BAND_SQL_EXPR} as band,
                             {kpi_selects}
                         FROM "5g_kpi_zte"
-                        WHERE datehour::date >= %s::date AND datehour::date <= %s::date
+                        WHERE {date_where}
                           {where_clause}
                           AND {BAND_SQL_EXPR} != 'Unknown'
                         GROUP BY {group_by_base}, entity, band
@@ -518,7 +552,7 @@ def api_kpi_5g_monitoring_hourly():
                         {group_col} as dimension,
                         {kpi_selects}
                     FROM "5g_kpi_zte"
-                    WHERE datehour::date >= %s::date AND datehour::date <= %s::date
+                    WHERE {date_where}
                       {where_clause}
                     GROUP BY {group_by_base}, dimension
                     ORDER BY {order_by_base}
@@ -568,6 +602,8 @@ def api_kpi_5g_monitoring_site_cluster():
     req = request.json
     from_date   = req.get('from_date')
     to_date     = req.get('to_date')
+    from_hour   = _parse_hour(req.get('from_hour'), '00')
+    to_hour     = _parse_hour(req.get('to_hour'), '23')
     sites       = req.get('sites', [])
     granularity = req.get('granularity', 'daily')
     sel_kpis    = req.get('kpis', [])
@@ -593,10 +629,15 @@ def api_kpi_5g_monitoring_site_cluster():
                 date_col = "TO_CHAR(datehour, 'YYYY-MM-DD HH24:MI')"
                 order_by = "datehour"
                 group_by_base = "datehour, dt_label"
+                from_ts, to_ts = _build_hour_bounds(from_date, to_date, from_hour, to_hour)
+                date_where = "datehour >= %s::timestamp AND datehour <= %s::timestamp"
+                params = [from_ts, to_ts, sites]
             else:
                 date_col = "TO_CHAR(datehour::date, 'YYYY-MM-DD')"
                 order_by = "datehour::date"
                 group_by_base = "datehour::date, dt_label"
+                date_where = "datehour::date >= %s::date AND datehour::date <= %s::date"
+                params = [from_date, to_date, sites]
 
             if level == 'band':
                 sql = f"""
@@ -605,13 +646,13 @@ def api_kpi_5g_monitoring_site_cluster():
                         {BAND_SQL_EXPR} as band,
                         {kpi_selects}
                     FROM "5g_kpi_zte"
-                    WHERE datehour::date >= %s::date AND datehour::date <= %s::date
+                    WHERE {date_where}
                       AND siteid = ANY(%s)
                       AND {BAND_SQL_EXPR} != 'Unknown'
                     GROUP BY {group_by_base}, band
                     ORDER BY {order_by}, band
                 """
-                cur.execute(sql, [from_date, to_date, sites])
+                cur.execute(sql, params)
                 rows = cur.fetchall()
 
                 labels_set = set()
@@ -650,13 +691,13 @@ def api_kpi_5g_monitoring_site_cluster():
                         {date_col} as dt_label,
                         {kpi_selects}
                     FROM "5g_kpi_zte"
-                    WHERE datehour::date >= %s::date AND datehour::date <= %s::date
+                    WHERE {date_where}
                       AND siteid = ANY(%s)
                     GROUP BY {group_by_base}
                     ORDER BY {order_by}
                 """
             
-                cur.execute(sql, [from_date, to_date, sites])
+                cur.execute(sql, params)
                 rows = cur.fetchall()
             
                 labels_set = set()
@@ -697,6 +738,8 @@ def api_kpi_5g_monitoring_sector_data():
     req = request.json
     from_date = req.get('from_date')
     to_date = req.get('to_date')
+    from_hour = _parse_hour(req.get('from_hour'), '00')
+    to_hour = _parse_hour(req.get('to_hour'), '23')
     sites = req.get('sites', [])
     sel_kpis = req.get('kpis', [])
     
@@ -715,6 +758,7 @@ def api_kpi_5g_monitoring_sector_data():
             cur.execute("SET jit = off")
         
             kpi_selects = ",\n            ".join([f"{k[5]} AS {k[0]}" for k in kpi_defs])
+            from_ts, to_ts = _build_hour_bounds(from_date, to_date, from_hour, to_hour)
         
             sql_hourly = f'''
                 SELECT 
@@ -739,12 +783,12 @@ def api_kpi_5g_monitoring_sector_data():
                     MAX(cell_du_name) AS cell_name,
                     {kpi_selects}
                 FROM "5g_kpi_zte"
-                WHERE datehour >= %s::date AND datehour < (%s::date + interval '1 day')
+                WHERE datehour >= %s::timestamp AND datehour <= %s::timestamp
                   AND siteid = ANY(%s)
                 GROUP BY datehour, siteid, cellid, sector, band, tech
                 ORDER BY datehour
             '''
-            cur.execute(sql_hourly, [from_date, to_date, sites])
+            cur.execute(sql_hourly, [from_ts, to_ts, sites])
             rows_hourly = cur.fetchall()
         
             sql_daily = f'''

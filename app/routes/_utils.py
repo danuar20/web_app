@@ -141,17 +141,57 @@ def admin_required(f):
     return wrapper
 
 
-def viewer_blocked(f):
-    """Decorator: blocks viewer role from accessing specific pages (e.g. /database).
+VALID_ROLES = ("admin", "viewer", "guest")
 
-    Admin can access, viewer is redirected with a flash message.
+# Endpoints and blueprints accessible by the 'guest' role
+GUEST_ALLOWED_BLUEPRINTS = frozenset({
+    "kpi2g_monitoring",
+    "kpi4g_monitoring",
+    "kpi5g_monitoring",
+})
+
+GUEST_ALLOWED_ENDPOINTS = frozenset({
+    "static",
+    "auth.home",
+    "auth.login",
+    "auth.logout",
+    "auth.home_page",
+    "auth.api_home",
+    "auth.health_check",
+    "auth.api_session_state",
+})
+
+
+def enforce_guest_access():
+    """Before-request guard: restrict 'guest' role to Home and KPI Monitoring (2G/4G/5G)."""
+    if session.get("role") != "guest":
+        return None
+    endpoint = request.endpoint
+    if endpoint is None:
+        return None
+    if request.blueprint in GUEST_ALLOWED_BLUEPRINTS or endpoint in GUEST_ALLOWED_ENDPOINTS:
+        return None
+    if request.path.startswith("/api/") or request.path.startswith("/export/"):
+        return jsonify({
+            "status": "error",
+            "message": "Access denied: Role 'guest' is not authorized for this operation."
+        }), 403
+    flash("Access denied. This page is not available for your role.", "danger")
+    return redirect(url_for("auth.home_page"))
+
+
+def viewer_blocked(f):
+    """Decorator: blocks viewer and guest roles from accessing specific pages (e.g. /database).
+
+    Admin can access, viewer/guest is redirected with a flash message.
     Must be stacked AFTER @login_required.
     """
     @wraps(f)
     def wrapper(*args, **kwargs):
-        if session.get("role") == "viewer":
+        role = session.get("role")
+        if role in ("viewer", "guest"):
             if request.path.startswith("/api/"):
-                return jsonify({"status": "error", "message": "Access denied: Role 'viewer' is not authorized for this operation."}), 403
+                return jsonify({"status": "error", "message": f"Access denied: Role '{role}' is not authorized for this operation."}), 403
             flash("Access denied. This page is not available for your role.", "danger")
             return redirect(url_for("auth.home_page"))
         return f(*args, **kwargs)

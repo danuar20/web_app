@@ -225,7 +225,7 @@ def create_user():
         flash("Password must be at least 4 characters long.", "warning")
         return redirect(url_for("admin_bp.user_list"))
 
-    if role not in ["viewer", "admin"]:
+    if role not in ["viewer", "admin", "guest"]:
         role = "viewer"
 
     hashed = generate_password_hash(password)

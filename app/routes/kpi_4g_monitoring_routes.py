@@ -15,7 +15,30 @@ def make_post_cache_key(*args, **kwargs):
     import json
     data = request.get_json() or {}
     key = f"{request.path}:{json.dumps(data, sort_keys=True)}"
-    return "post_cache_v7_" + hashlib.md5(key.encode('utf-8')).hexdigest()
+    return "post_cache_v8_" + hashlib.md5(key.encode('utf-8')).hexdigest()
+
+
+def _parse_hour(val, default=0):
+    """Parse an hour value ('00'..'23', '00:00'..'23:00', or int) into zero-padded 'HH'."""
+    if val is None or val == "":
+        h = default
+    else:
+        try:
+            s = str(val).strip()
+            if ":" in s:
+                s = s.split(":", 1)[0]
+            h = int(s)
+        except (ValueError, TypeError):
+            h = default
+    h = max(0, min(23, h))
+    return f"{h:02d}"
+
+
+def _build_hour_bounds(from_date, to_date, from_hour="00", to_hour="23"):
+    """Build inclusive timestamp bounds 'YYYY-MM-DD HH:00:00' .. 'YYYY-MM-DD HH:59:59'."""
+    fh = _parse_hour(from_hour, 0)
+    th = _parse_hour(to_hour, 23)
+    return f"{from_date} {fh}:00:00", f"{to_date} {th}:59:59"
 
 
 
@@ -96,6 +119,8 @@ def kpi_4g_monitoring():
 
     from_date  = request.args.get("from_date", _saved.get("from_date", ""))
     to_date    = request.args.get("to_date",   _saved.get("to_date", ""))
+    from_hour  = _parse_hour(request.args.get("from_hour", _saved.get("from_hour", "00")), 0)
+    to_hour    = _parse_hour(request.args.get("to_hour",   _saved.get("to_hour", "23")), 23)
     submitted  = request.args.get("submitted", "1" if _saved else "0") == "1"
     sel_kpis   = request.args.getlist("kpi") or list(_saved.get("kpis") or [])
 
@@ -311,6 +336,7 @@ def kpi_4g_monitoring():
 
     if query_done:
         remember_view("kpi_4g_monitoring", from_date=from_date, to_date=to_date,
+                      from_hour=from_hour, to_hour=to_hour,
                       kpis=sel_kpis, submitted=True)
 
     sess_id = session.get("session_id") or f"user_{session.get('username')}"
@@ -322,6 +348,8 @@ def kpi_4g_monitoring():
         username=session.get("username", "User"),
         from_date=from_date or default_fr,
         to_date=to_date or default_to,
+        from_hour=from_hour,
+        to_hour=to_hour,
         default_fr=default_fr,
         default_to=default_to,
         sel_kpis=sel_kpis,
@@ -354,6 +382,8 @@ def api_kpi_4g_monitoring_hourly():
     data = request.get_json()
     from_date = data.get("from_date")
     to_date = data.get("to_date")
+    from_hour = _parse_hour(data.get("from_hour"), 0)
+    to_hour = _parse_hour(data.get("to_hour"), 23)
     tab = data.get("tab") 
     entities = data.get("entities", [])
     kpi_ids = data.get("kpis", [])
@@ -375,41 +405,44 @@ def api_kpi_4g_monitoring_hourly():
         
             kpi_selects = ",\n            ".join([f"{k[5]} AS {k[0]}" for k in kpi_defs])
         
-            if tab == "regional":
-                group_col = "'Regional'"
-                where_clause = ""
-                params = [from_date, to_date]
-            elif tab == "nop":
-                group_col = "nsa"
-                where_clause = "AND nsa = ANY(%s)"
-                params = [from_date, to_date, entities]
-            elif tab == "city":
-                group_col = "city"
-                where_clause = "AND city = ANY(%s)"
-                params = [from_date, to_date, entities]
-            elif tab == "subnet":
-                group_col = "subnetwork_name"
-                where_clause = "AND subnetwork_name = ANY(%s)"
-                params = [from_date, to_date, entities]
-            elif tab == "site":
-                group_col = "siteid"
-                where_clause = "AND siteid = ANY(%s)"
-                params = [from_date, to_date, entities]
-            else:
-                return jsonify({"error": "Invalid tab"}), 400
-            
             if granularity == 'hourly':
+                from_ts, to_ts = _build_hour_bounds(from_date, to_date, from_hour, to_hour)
                 date_col = "TO_CHAR(datehour, 'YYYY-MM-DD HH24:MI')"
                 group_by = "datehour, dt_label, dimension"
                 order_by = "datehour"
                 table_name = '"4g_kpi_zte"'
-                date_filter_col = 'date'
+                date_where = "date >= %s::date AND date <= %s::date AND datehour >= %s::timestamp AND datehour <= %s::timestamp"
+                base_params = [from_date, to_date, from_ts, to_ts]
             else:
                 date_col = "TO_CHAR(kpi_date, 'YYYY-MM-DD')"
                 group_by = "kpi_date, dt_label, dimension"
                 order_by = "kpi_date"
                 table_name = '"4g_kpi_zte_daily"'
-                date_filter_col = 'kpi_date'
+                date_where = "kpi_date >= %s::date AND kpi_date <= %s::date"
+                base_params = [from_date, to_date]
+
+            if tab == "regional":
+                group_col = "'Regional'"
+                where_clause = ""
+                params = list(base_params)
+            elif tab == "nop":
+                group_col = "nsa"
+                where_clause = "AND nsa = ANY(%s)"
+                params = list(base_params) + [entities]
+            elif tab == "city":
+                group_col = "city"
+                where_clause = "AND city = ANY(%s)"
+                params = list(base_params) + [entities]
+            elif tab == "subnet":
+                group_col = "subnetwork_name"
+                where_clause = "AND subnetwork_name = ANY(%s)"
+                params = list(base_params) + [entities]
+            elif tab == "site":
+                group_col = "siteid"
+                where_clause = "AND siteid = ANY(%s)"
+                params = list(base_params) + [entities]
+            else:
+                return jsonify({"error": "Invalid tab"}), 400
 
             sql = f"""
                 SELECT 
@@ -417,7 +450,7 @@ def api_kpi_4g_monitoring_hourly():
                     {group_col} as dimension,
                     {kpi_selects}
                 FROM {table_name}
-                WHERE {date_filter_col} >= %s::date AND {date_filter_col} <= %s::date
+                WHERE {date_where}
                   {where_clause}
                 GROUP BY {group_by}
                 ORDER BY {order_by}
@@ -467,6 +500,8 @@ def api_kpi_4g_monitoring_site_cluster():
     req = request.json
     from_date   = req.get('from_date')
     to_date     = req.get('to_date')
+    from_hour   = _parse_hour(req.get('from_hour'), 0)
+    to_hour     = _parse_hour(req.get('to_hour'), 23)
     sites       = req.get('sites', [])
     granularity = req.get('granularity', 'daily')
     sel_kpis    = req.get('kpis', [])
@@ -488,30 +523,33 @@ def api_kpi_4g_monitoring_site_cluster():
             kpi_selects = ",\n            ".join([f"{k[5]} AS {k[0]}" for k in kpi_defs])
         
             if granularity == 'hourly':
+                from_ts, to_ts = _build_hour_bounds(from_date, to_date, from_hour, to_hour)
                 date_col = "TO_CHAR(datehour, 'YYYY-MM-DD HH24:MI')"
                 group_by = "datehour, dt_label"
                 order_by = "datehour"
                 table_name = '"4g_kpi_zte"'
-                date_filter_col = 'date'
+                date_where = "date >= %s::date AND date <= %s::date AND datehour >= %s::timestamp AND datehour <= %s::timestamp"
+                params = [from_date, to_date, from_ts, to_ts, sites]
             else:
                 date_col = "TO_CHAR(kpi_date, 'YYYY-MM-DD')"
                 group_by = "kpi_date, dt_label"
                 order_by = "kpi_date"
                 table_name = '"4g_kpi_zte_daily"'
-                date_filter_col = 'kpi_date'
+                date_where = "kpi_date >= %s::date AND kpi_date <= %s::date"
+                params = [from_date, to_date, sites]
             
             sql = f"""
                 SELECT 
                     {date_col} as dt_label,
                     {kpi_selects}
                 FROM {table_name}
-                WHERE {date_filter_col} >= %s::date AND {date_filter_col} <= %s::date
+                WHERE {date_where}
                   AND siteid = ANY(%s)
                 GROUP BY {group_by}
                 ORDER BY {order_by}
             """
         
-            cur.execute(sql, [from_date, to_date, sites])
+            cur.execute(sql, params)
             rows = cur.fetchall()
         
             labels_set = set()
@@ -610,6 +648,8 @@ def api_kpi_4g_monitoring_sector_data():
     req = request.json
     from_date = req.get('from_date')
     to_date = req.get('to_date')
+    from_hour = _parse_hour(req.get('from_hour'), 0)
+    to_hour = _parse_hour(req.get('to_hour'), 23)
     sites = req.get('sites', [])
     sel_kpis = req.get('kpis', [])
     
@@ -628,6 +668,7 @@ def api_kpi_4g_monitoring_sector_data():
             cur.execute("SET jit = off")
         
             kpi_selects = ",\n            ".join([f"{k[5]} AS {k[0]}" for k in kpi_defs])
+            from_ts, to_ts = _build_hour_bounds(from_date, to_date, from_hour, to_hour)
         
             sql_hourly = f'''
                 SELECT 
@@ -637,12 +678,13 @@ def api_kpi_4g_monitoring_sector_data():
                     cell_name,
                     {kpi_selects}
                 FROM "4g_kpi_zte"
-                WHERE datehour >= %s::date AND datehour < (%s::date + interval '1 day')
+                WHERE date >= %s::date AND date <= %s::date
+                  AND datehour >= %s::timestamp AND datehour <= %s::timestamp
                   AND siteid = ANY(%s)
                 GROUP BY datehour, siteid, cell, cell_name
                 ORDER BY datehour
             '''
-            cur.execute(sql_hourly, [from_date, to_date, sites])
+            cur.execute(sql_hourly, [from_date, to_date, from_ts, to_ts, sites])
             rows_hourly = cur.fetchall()
         
             sql_daily = f'''
@@ -787,6 +829,8 @@ def api_kpi_4g_monitoring_sector_data_bdbh():
     req = request.json
     from_date = req.get('from_date')
     to_date   = req.get('to_date')
+    from_hour = _parse_hour(req.get('from_hour'), 0)
+    to_hour   = _parse_hour(req.get('to_hour'), 23)
     sites     = req.get('sites', [])
     sel_kpis  = req.get('kpis', [])
 
@@ -813,6 +857,7 @@ def api_kpi_4g_monitoring_sector_data_bdbh():
             kpi_selects_hourly = ",\n            ".join(
                 [f'{BDBH_KPI_EXPR[k[0]]} AS {k[0]}' for k in kpi_defs_bdbh]
             )
+            from_ts, to_ts = _build_hour_bounds(from_date, to_date, from_hour, to_hour)
 
             # --- Hourly query (grouped by "Time") ---
             sql_hourly = f'''
@@ -824,11 +869,12 @@ def api_kpi_4g_monitoring_sector_data_bdbh():
                     {kpi_selects_hourly}
                 FROM "measKpiBdbh4G"
                 WHERE "Date" >= %s::date AND "Date" <= %s::date
+                  AND "Time" >= %s::timestamp AND "Time" <= %s::timestamp
                   AND COALESCE(SUBSTRING("Cell Name" FROM '([A-Za-z]{{3}}\\d{{3}})'), SUBSTRING("ME Name", 3, 6)) = ANY(%s)
                 GROUP BY "Time", siteid, "Cell ID", "Cell Name"
                 ORDER BY "Time"
             '''
-            cur.execute(sql_hourly, [from_date, to_date, sites])
+            cur.execute(sql_hourly, [from_date, to_date, from_ts, to_ts, sites])
             rows_hourly = cur.fetchall()
 
             # --- Daily query (grouped by "Date") ---

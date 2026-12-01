@@ -251,6 +251,77 @@
 .tab-empty-state h3 { font-size: 14px; font-weight: 600; margin-bottom: 6px; }
 .tab-empty-state p { font-size: 12px; opacity: 0.7; }
 
+/* ── Date + Hour Combined Picker ── */
+.dt-pill-group {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 9px;
+    overflow: hidden;
+    transition: border-color .18s ease, box-shadow .18s ease;
+}
+[data-theme="dark"] .dt-pill-group {
+    background: rgba(255,255,255,.04);
+    border: 1px solid rgba(79,172,254,.25);
+}
+[data-theme="light"] .dt-pill-group {
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+}
+.dt-pill-group:focus-within {
+    border-color: #4facfe;
+    box-shadow: 0 0 0 2px rgba(79,172,254,.18);
+}
+.dt-pill-group .dt-pill-date {
+    border: none !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    padding: 6px 10px;
+    font-size: 12.5px;
+    min-width: 132px;
+}
+.dt-pill-divider {
+    width: 1px;
+    height: 20px;
+    flex-shrink: 0;
+}
+[data-theme="dark"]  .dt-pill-divider { background: rgba(79,172,254,.22); }
+[data-theme="light"] .dt-pill-divider { background: #e2e8f0; }
+.dt-pill-hour-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0 8px 0 9px;
+}
+.dt-pill-hour-wrap i {
+    font-size: 11px;
+    color: #4facfe;
+    opacity: .85;
+}
+.dt-pill-group .dt-pill-hour {
+    border: none !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    padding: 6px 2px;
+    font-size: 12.5px;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    min-width: 62px;
+}
+[data-theme="dark"]  .dt-pill-group .dt-pill-hour option { background: #141428; color: #f1f5f9; }
+[data-theme="light"] .dt-pill-group .dt-pill-hour option { background: #ffffff; color: #1e293b; }
+.dt-range-arrow {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 34px;
+    color: #4facfe;
+    opacity: .65;
+    font-size: 12px;
+}
+
 /* ── Filter collapsible animation ── */
 #filterContainer { overflow:hidden; transition:max-height .35s ease, opacity .25s ease; }
 #filterContainer.collapsed { max-height:0 !important; opacity:0; padding-top:0 !important; padding-bottom:0 !important; }
@@ -440,21 +511,46 @@
 </div>
 
 <div class="card" id="filterContainer" style="padding:16px 20px;">
-<form method="GET" action="/kpi_5g_monitoring" id="monForm" onsubmit="showOverlay()">
+<form method="GET" action="/kpi_5g_monitoring" id="monForm" onsubmit="return handleMonFormSubmit()">
     <input type="hidden" name="submitted" value="1">
 
-    <!-- Date range + actions row -->
-    <div class="filter-bar" style="padding:0;background:transparent;border:none;gap:12px;align-items:flex-end;flex-wrap:wrap;">
+    <!-- Date & Hour range + actions row -->
+    <div class="filter-bar" style="padding:0;background:transparent;border:none;gap:10px;align-items:flex-end;flex-wrap:wrap;">
         <div class="filter-group">
-            <div class="filter-label">Date From</div>
-            <input type="date" name="from_date" class="f-input" value="{{ from_date }}" id="fFrom" required>
+            <div class="filter-label">From (Date &amp; Hour)</div>
+            <div class="dt-pill-group">
+                <input type="date" name="from_date" class="f-input dt-pill-date" value="{{ from_date }}" id="fFrom" required>
+                <span class="dt-pill-divider"></span>
+                <span class="dt-pill-hour-wrap" title="Start hour">
+                    <i class="far fa-clock"></i>
+                    <select name="from_hour" class="f-select dt-pill-hour" id="fFromHour" onchange="onHourFilterChange()">
+                        {% for h in range(24) %}
+                        <option value="{{ '%02d'|format(h) }}" {% if from_hour == '%02d'|format(h) %}selected{% endif %}>{{ '%02d'|format(h) }}:00</option>
+                        {% endfor %}
+                    </select>
+                </span>
+            </div>
         </div>
+        <span class="dt-range-arrow"><i class="fas fa-arrow-right"></i></span>
         <div class="filter-group">
-            <div class="filter-label">Date To</div>
-            <input type="date" name="to_date" class="f-input" value="{{ to_date }}" id="fTo" required>
+            <div class="filter-label">To (Date &amp; Hour)</div>
+            <div class="dt-pill-group">
+                <input type="date" name="to_date" class="f-input dt-pill-date" value="{{ to_date }}" id="fTo" required>
+                <span class="dt-pill-divider"></span>
+                <span class="dt-pill-hour-wrap" title="End hour">
+                    <i class="far fa-clock"></i>
+                    <select name="to_hour" class="f-select dt-pill-hour" id="fToHour" onchange="onHourFilterChange()">
+                        {% for h in range(24) %}
+                        <option value="{{ '%02d'|format(h) }}" {% if to_hour == '%02d'|format(h) %}selected{% endif %}>{{ '%02d'|format(h) }}:00</option>
+                        {% endfor %}
+                    </select>
+                </span>
+            </div>
         </div>
         <!-- Quick range buttons -->
-        <div class="filter-group" style="flex-direction:row;align-items:flex-end;gap:5px;">
+        <div class="filter-group" style="flex-direction:row;align-items:flex-end;gap:5px;flex-wrap:wrap;">
+            <button type="button" class="btn-kpi-action" onclick="setRangeToday()">Today</button>
+            <button type="button" class="btn-kpi-action" onclick="setRange24h()">24h</button>
             <button type="button" class="btn-kpi-action" onclick="setRange(7)">7d</button>
             <button type="button" class="btn-kpi-action" onclick="setRange(14)">14d</button>
             <button type="button" class="btn-kpi-action" onclick="setRange(30)">30d</button>
@@ -994,6 +1090,23 @@ var CLUSTER_BAND_DATA = { daily: null, hourly: null };
 var CLUSTER_BAND_LABELS = { daily: null, hourly: null };
 var CLUSTER_BAND_DIMS = { daily: [], hourly: [] };
 
+/* Live time-window (used to invalidate cached results when From/To Hour changes) */
+var FILTER_HOURS = {
+    from: "{{ from_hour }}",
+    to:   "{{ to_hour }}"
+};
+
+function getHourCacheSuffix() {
+    return "_h" + FILTER_HOURS.from + "_" + FILTER_HOURS.to;
+}
+
+function readHourInputs() {
+    var fH = document.getElementById("fFromHour");
+    var tH = document.getElementById("fToHour");
+    if (fH) FILTER_HOURS.from = fH.value;
+    if (tH) FILTER_HOURS.to = tH.value;
+}
+
 var BAND_COLORS = {
     "NR700": "#f093fb",
     "NR900": "#ff5555",
@@ -1363,10 +1476,10 @@ function fetchSectorData(dims) {
     document.getElementById("dataContainer-sector").style.display = "block";
     
     var dimsStr = dims.slice().sort().join(',');
-    var qKey = "sec_" + dimsStr + "_" + "{{ from_date }}" + "_" + "{{ to_date }}";
+    var qKey = "sec_" + dimsStr + "_" + "{{ from_date }}" + "_" + "{{ to_date }}" + getHourCacheSuffix();
     
     // Check in-memory first
-    if (SECTOR_API_DATA && SECTOR_API_DATA._dims === dimsStr) {
+    if (SECTOR_API_DATA && SECTOR_API_DATA._dims === dimsStr && SECTOR_API_DATA._hours === getHourCacheSuffix()) {
         _populateSectorLegends(SECTOR_API_DATA);
         applySectorLocalFilters();
         return;
@@ -1377,6 +1490,7 @@ function fetchSectorData(dims) {
     if (cached) {
         SECTOR_API_DATA = cached;
         SECTOR_API_DATA._dims = dimsStr;
+        SECTOR_API_DATA._hours = getHourCacheSuffix();
         _populateSectorLegends(SECTOR_API_DATA);
         applySectorLocalFilters();
         return;
@@ -1394,6 +1508,8 @@ function fetchSectorData(dims) {
         body: JSON.stringify({
             from_date: "{{ from_date }}",
             to_date: "{{ to_date }}",
+            from_hour: FILTER_HOURS.from,
+            to_hour: FILTER_HOURS.to,
             sites: dims,
             kpis: KPI_DEFS.map(k => k[0])
         })
@@ -1407,6 +1523,7 @@ function fetchSectorData(dims) {
         }
         SECTOR_API_DATA = data;
         SECTOR_API_DATA._dims = dimsStr;
+        SECTOR_API_DATA._hours = getHourCacheSuffix();
         setQueryCache(qKey, data);
         
         _populateSectorLegends(data);
@@ -1532,7 +1649,7 @@ function applySectorLocalFilters() {
 
 function fetchClusterData(granularity, dims, level = 'total') {
     var dimsKey = dims.slice().sort().join(",");
-    var qKey = "cluster_" + granularity + "_" + level + "_" + dimsKey + "_" + "{{ from_date }}" + "_" + "{{ to_date }}";
+    var qKey = "cluster_" + granularity + "_" + level + "_" + dimsKey + "_" + "{{ from_date }}" + "_" + "{{ to_date }}" + (granularity === 'hourly' ? getHourCacheSuffix() : "");
     
     var clusterData = (granularity === 'hourly') ? CLUSTER_HOURLY_DATA : CLUSTER_DAILY_DATA;
     if (!clusterData) {
@@ -1571,6 +1688,8 @@ function fetchClusterData(granularity, dims, level = 'total') {
         body: JSON.stringify({
             from_date: "{{ from_date }}",
             to_date: "{{ to_date }}",
+            from_hour: FILTER_HOURS.from,
+            to_hour: FILTER_HOURS.to,
             sites: dims,
             granularity: granularity,
             level: level,
@@ -1624,11 +1743,12 @@ function setLevel(tabId, mode, btn) {
 
 function fetchBandData(tabId, dims, granularity) {
     var dimsKey = dims.slice().sort().join(',');
-    var qKey = "band_" + tabId + "_" + dimsKey + "_" + granularity + "_" + "{{ from_date }}" + "_" + "{{ to_date }}";
+    var bandKey = dimsKey + '_' + granularity + (granularity === 'hourly' ? getHourCacheSuffix() : '');
+    var qKey = "band_" + tabId + "_" + dimsKey + "_" + granularity + "_" + "{{ from_date }}" + "_" + "{{ to_date }}" + (granularity === 'hourly' ? getHourCacheSuffix() : "");
 
     if (!BAND_DATA[tabId]) BAND_DATA[tabId] = {};
-    if (BAND_DATA[tabId][dimsKey + '_' + granularity]) {
-        var cached = BAND_DATA[tabId][dimsKey + '_' + granularity];
+    if (BAND_DATA[tabId][bandKey]) {
+        var cached = BAND_DATA[tabId][bandKey];
         renderTabCharts(tabId, cached.legends || []);
         var tv = document.getElementById("tableView-" + tabId);
         if(tv && tv.style.display !== "none") buildTable(tabId, cached.legends || []);
@@ -1637,7 +1757,7 @@ function fetchBandData(tabId, dims, granularity) {
 
     var cachedStorage = getQueryCache(qKey);
     if (cachedStorage && cachedStorage.data) {
-        BAND_DATA[tabId][dimsKey + '_' + granularity] = cachedStorage;
+        BAND_DATA[tabId][bandKey] = cachedStorage;
         renderTabCharts(tabId, cachedStorage.legends || []);
         var tv = document.getElementById("tableView-" + tabId);
         if(tv && tv.style.display !== "none") buildTable(tabId, cachedStorage.legends || []);
@@ -1656,6 +1776,8 @@ function fetchBandData(tabId, dims, granularity) {
         body: JSON.stringify({
             from_date: "{{ from_date }}",
             to_date: "{{ to_date }}",
+            from_hour: FILTER_HOURS.from,
+            to_hour: FILTER_HOURS.to,
             tab: tabId,
             entities: dims,
             granularity: granularity,
@@ -1671,7 +1793,7 @@ function fetchBandData(tabId, dims, granularity) {
             return;
         }
         if (!BAND_DATA[tabId]) BAND_DATA[tabId] = {};
-        BAND_DATA[tabId][dimsKey + '_' + granularity] = data;
+        BAND_DATA[tabId][bandKey] = data;
         setQueryCache(qKey, data);
         renderTabCharts(tabId, data.legends || []);
         var tv = document.getElementById("tableView-" + tabId);
@@ -1700,7 +1822,7 @@ function setGranularity(tabId, mode, btn) {
 
 function fetchHourlyData(tabId, dims) {
     var dimsKey = dims.slice().sort().join(",");
-    var qKey = "hourly_" + tabId + "_" + dimsKey + "_" + "{{ from_date }}" + "_" + "{{ to_date }}";
+    var qKey = "hourly_" + tabId + "_" + dimsKey + "_" + "{{ from_date }}" + "_" + "{{ to_date }}" + getHourCacheSuffix();
     
     if (!HOURLY_DATA[tabId]) {
         var cached = getQueryCache(qKey);
@@ -1728,6 +1850,8 @@ function fetchHourlyData(tabId, dims) {
         body: JSON.stringify({
             from_date: "{{ from_date }}",
             to_date: "{{ to_date }}",
+            from_hour: FILTER_HOURS.from,
+            to_hour: FILTER_HOURS.to,
             tab: tabId,
             entities: dims,
             granularity: 'hourly',
@@ -1948,7 +2072,8 @@ function buildDatasets(tabId, kpiId, dims){
             data = (isHourly ? CLUSTER_BAND_DATA.hourly : CLUSTER_BAND_DATA.daily) || {};
             dims = (isHourly ? CLUSTER_BAND_DIMS.hourly : CLUSTER_BAND_DIMS.daily) || [];
         } else {
-            var cacheKey = (activeFilterDims[tabId] || []).slice().sort().join(',') + '_' + (isHourly ? 'hourly' : 'daily');
+            var hourKeySuffix = (isHourly ? getHourCacheSuffix() : '');
+            var cacheKey = (activeFilterDims[tabId] || []).slice().sort().join(',') + '_' + (isHourly ? 'hourly' : 'daily') + hourKeySuffix;
             var bObj = BAND_DATA[tabId] && BAND_DATA[tabId][cacheKey] ? BAND_DATA[tabId][cacheKey] : {};
             data = bObj.data || {};
             dims = bObj.legends || dims;
@@ -2228,15 +2353,117 @@ function toggleFilterPanel(){
 }
 
 /* ═══════════════════════════════════════════════════════════════
+   DATE RANGE VALIDATION
+   ═══════════════════════════════════════════════════════════════ */
+function validateDateRange() {
+    var fD = document.getElementById("fFrom").value;
+    var tD = document.getElementById("fTo").value;
+    if (!fD || !tD) { alert("Please select both start and end date."); return false; }
+
+    var fH = document.getElementById("fFromHour");
+    var tH = document.getElementById("fToHour");
+    var fHour = fH ? fH.value : "00";
+    var tHour = tH ? tH.value : "23";
+
+    var fromTs = fD + "T" + fHour + ":00";
+    var toTs   = tD + "T" + tHour + ":00";
+    if (toTs < fromTs) {
+        alert("End time must be greater than or equal to start time.");
+        return false;
+    }
+    return true;
+}
+
+function handleMonFormSubmit() {
+    if (!validateDateRange()) return false;
+    showOverlay();
+    return true;
+}
+
+function onHourFilterChange() {
+    if (!validateDateRange()) return;
+    readHourInputs();
+
+    var fD = document.getElementById("fFrom") ? document.getElementById("fFrom").value : "";
+    var tD = document.getElementById("fTo") ? document.getElementById("fTo").value : "";
+    if (fD !== "{{ from_date }}" || tD !== "{{ to_date }}") return;
+
+    if (typeof HOURLY_DATA !== "undefined") {
+        Object.keys(HOURLY_DATA).forEach(function(k) {
+            HOURLY_DATA[k] = null;
+            if (typeof HOURLY_LABELS !== "undefined") HOURLY_LABELS[k] = null;
+        });
+    }
+    if (typeof CLUSTER_HOURLY_DATA !== "undefined") {
+        CLUSTER_HOURLY_DATA = null;
+        CLUSTER_HOURLY_LABELS = null;
+    }
+    if (typeof CLUSTER_BAND_DATA !== "undefined") {
+        CLUSTER_BAND_DATA.hourly = null;
+        CLUSTER_BAND_LABELS.hourly = null;
+        CLUSTER_BAND_DIMS.hourly = [];
+    }
+    if (typeof SECTOR_API_DATA !== "undefined") {
+        SECTOR_API_DATA = null;
+    }
+    if (typeof BAND_DATA !== "undefined") {
+        Object.keys(BAND_DATA).forEach(function(k) {
+            Object.keys(BAND_DATA[k] || {}).forEach(function(bk) {
+                if (bk.indexOf('_hourly_h') === 0 || bk.indexOf('_hourly_') !== -1) delete BAND_DATA[k][bk];
+            });
+        });
+    }
+    if (typeof CURRENT_GRANULARITY !== "undefined" && typeof updateTabDisplay === "function") {
+        var activeBtn = document.querySelector(".mon-tab.active");
+        var activeTab = activeBtn ? activeBtn.id.replace("tabBtn-", "") : "";
+        if (activeTab && CURRENT_GRANULARITY[activeTab] === "hourly") {
+            updateTabDisplay(activeTab);
+        }
+    }
+}
+
+/* ═══════════════════════════════════════════════════════════════
    QUICK DATE RANGE
    ═══════════════════════════════════════════════════════════════ */
+function _fmtLocalDate(d){
+    var y = d.getFullYear();
+    var m = String(d.getMonth() + 1).padStart(2, "0");
+    var day = String(d.getDate()).padStart(2, "0");
+    return y + "-" + m + "-" + day;
+}
+function setRangeToday(){
+    var today = new Date();
+    document.getElementById("fFrom").value = _fmtLocalDate(today);
+    document.getElementById("fTo").value   = _fmtLocalDate(today);
+    var fFromHour = document.getElementById("fFromHour");
+    var fToHour   = document.getElementById("fToHour");
+    if (fFromHour) fFromHour.value = "00";
+    if (fToHour)   fToHour.value   = "23";
+    onHourFilterChange();
+}
+function setRange24h(){
+    var now  = new Date();
+    var prev = new Date(now.getTime() - 24 * 3600 * 1000);
+    var hh   = String(now.getHours()).padStart(2, "0");
+    document.getElementById("fFrom").value = _fmtLocalDate(prev);
+    document.getElementById("fTo").value   = _fmtLocalDate(now);
+    var fFromHour = document.getElementById("fFromHour");
+    var fToHour   = document.getElementById("fToHour");
+    if (fFromHour) fFromHour.value = hh;
+    if (fToHour)   fToHour.value   = hh;
+    onHourFilterChange();
+}
 function setRange(days){
     var today = new Date();
     var from  = new Date(today);
     from.setDate(today.getDate() - (days-1));
-    function fmt(d){ return d.toISOString().slice(0,10); }
-    document.getElementById("fFrom").value = fmt(from);
-    document.getElementById("fTo").value   = fmt(today);
+    document.getElementById("fFrom").value = _fmtLocalDate(from);
+    document.getElementById("fTo").value   = _fmtLocalDate(today);
+    var fFromHour = document.getElementById("fFromHour");
+    var fToHour   = document.getElementById("fToHour");
+    if (fFromHour) fFromHour.value = "00";
+    if (fToHour)   fToHour.value   = "23";
+    onHourFilterChange();
 }
 
 /* ═══════════════════════════════════════════════════════════════

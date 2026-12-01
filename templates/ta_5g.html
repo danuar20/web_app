@@ -87,6 +87,10 @@
 .dropdown-menu label { padding: 8px 12px; cursor: pointer; display: flex; align-items: center; gap: 8px; font-size: 12px; margin: 0; }
 .dropdown-menu label:hover { background: rgba(79,172,254,0.1); }
 .dropdown-search { width: calc(100% - 16px); margin: 8px; padding: 8px; border: 1px solid rgba(79,172,254,0.3); border-radius: 6px; font-size: 12px; background: transparent; color: inherit; }
+.dd-actions { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(128,128,128,0.1); padding-right: 8px; }
+.dd-actions label { flex: 1; }
+.dd-clear-btn { background: transparent; border: 1px solid rgba(239,68,68,0.35); color: #ef4444; border-radius: 6px; padding: 3px 8px; font-size: 11px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; transition: background 0.2s; }
+.dd-clear-btn:hover { background: rgba(239,68,68,0.1); }
 
 .modern-table { width: 100%; border-collapse: separate; border-spacing: 0; }
 .modern-table th { 
@@ -161,9 +165,12 @@
                     </button>
                     <div class="dropdown-menu" id="actSiteDrop">
                         <input type="text" class="dropdown-search" onkeyup="filterList(this, 'actSiteList')" placeholder="Search Site...">
-                        <label style="border-bottom:1px solid rgba(128,128,128,0.1); font-weight:bold;">
-                            <input type="checkbox" onchange="toggleAll(this, 'actSiteList', 'actSiteLbl', 'Site')"> Select All
-                        </label>
+                        <div class="dd-actions">
+                            <label style="font-weight:bold;">
+                                <input type="checkbox" id="actSiteCbAll" onchange="toggleAll(this, 'actSiteList', 'actSiteLbl', 'Site')"> Select All
+                            </label>
+                            <button type="button" class="dd-clear-btn" onclick="clearSiteFilter('actSiteList', 'actSiteLbl')" title="Uncheck all selected sites"><i class="fas fa-times"></i> Clear</button>
+                        </div>
                         <div id="actSiteList">
                             {% for s in sites_list %}
                             <label><input type="checkbox" value="{{ s }}" onchange="updateLbl('actSiteList', 'actSiteLbl', 'Site')"> <span>{{ s }}</span></label>
@@ -305,9 +312,12 @@
                     </button>
                     <div class="dropdown-menu" id="compSiteDrop">
                         <input type="text" class="dropdown-search" onkeyup="filterList(this, 'compSiteList')" placeholder="Search Site...">
-                        <label style="border-bottom:1px solid rgba(128,128,128,0.1); font-weight:bold;">
-                            <input type="checkbox" onchange="toggleAll(this, 'compSiteList', 'compSiteLbl', 'Site')"> Select All
-                        </label>
+                        <div class="dd-actions">
+                            <label style="font-weight:bold;">
+                                <input type="checkbox" id="compSiteCbAll" onchange="toggleAll(this, 'compSiteList', 'compSiteLbl', 'Site')"> Select All
+                            </label>
+                            <button type="button" class="dd-clear-btn" onclick="clearSiteFilter('compSiteList', 'compSiteLbl')" title="Uncheck all selected sites"><i class="fas fa-times"></i> Clear</button>
+                        </div>
                         <div id="compSiteList">
                             {% for s in sites_list %}
                             <label><input type="checkbox" value="{{ s }}" onchange="updateLbl('compSiteList', 'compSiteLbl', 'Site')"> <span>{{ s }}</span></label>
@@ -558,10 +568,17 @@ function updateLbl(listId, lblId, prefix, reRender=false) {
     let c = checkedBoxes.length;
     let total = checkboxes.length;
     document.getElementById(lblId).innerText = c === total ? `All ${prefix}s` : `${c} Selected`;
+    let cbAll = document.getElementById(listId.replace('List', 'CbAll'));
+    if (cbAll) cbAll.checked = total > 0 && c === total;
     if(reRender) {
         if(listId.startsWith('act')) { renderCharts('actual'); buildAnalysisTable('actual'); }
         if(listId.startsWith('comp')) { renderCharts('compare'); buildAnalysisTable('compare'); }
     }
+}
+function clearSiteFilter(listId, lblId) {
+    document.querySelectorAll(`#${listId} input[type="checkbox"]`).forEach(i => i.checked = false);
+    updateLbl(listId, lblId, 'Site');
+    if (typeof saveTaState === 'function') saveTaState();
 }
 function getCheckedValues(listId) {
     return Array.from(document.querySelectorAll(`#${listId} input[type="checkbox"]:checked`)).map(cb => cb.value);

@@ -30,8 +30,8 @@ def main():
     )
     parser.add_argument("--username",    required=True,  help="Login username")
     parser.add_argument("--password",    required=True,  help="Plain-text password (will be hashed)")
-    parser.add_argument("--role",        default="viewer", choices=["viewer", "admin"],
-                        help="User role: 'viewer' (default) or 'admin'")
+    parser.add_argument("--role",        default="viewer", choices=["viewer", "admin", "guest"],
+                        help="User role: 'viewer' (default), 'guest', or 'admin'")
     parser.add_argument("--max-session", type=int, default=5,
                         help="Max concurrent sessions allowed (default: 5)")
     args = parser.parse_args()

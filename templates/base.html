@@ -3849,6 +3849,7 @@
                         <div class="menu-icon"><i class="fas fa-home"></i></div>
                         <span class="menu-item-label">Home</span>
                     </a>
+                    {% if session.get('role') != 'guest' %}
                     <div class="menu-item {% block nav_productivity %}{% endblock %}"
                         onclick="toggleSub('subProd', this)">
                         <div class="menu-icon"><i class="fas fa-chart-line"></i></div>
@@ -3884,6 +3885,7 @@
                             <span class="sub-item-dot"></span> Query Database
                         </a>
                     </div>
+                    {% endif %}
                 </div>
 
                 <div class="menu-section">
@@ -3908,7 +3910,7 @@
 
                     </div>
 
-
+                    {% if session.get('role') != 'guest' %}
                     <div class="menu-item {% block nav_wpc %}{% endblock %}" onclick="toggleSub('subWpc', this)">
                         <div class="menu-icon"><i class="fas fa-laptop-code"></i></div>
                         <span class="menu-item-label">WPC Monitoring</span>
@@ -3958,7 +3960,7 @@
                         </a>
                     </div>
 
-                    {% if session.get('role') != 'viewer' %}
+                    {% if session.get('role') not in ('viewer', 'guest') %}
                     <div class="menu-item {% block nav_optim %}{% endblock %}" onclick="toggleSub('subOptim', this)">
                         <div class="menu-icon"><i class="fas fa-sliders-h"></i></div>
                         <span class="menu-item-label">Optim Analysis</span>
@@ -4005,9 +4007,11 @@
                             <span class="sub-item-dot"></span> Healthy Site
                         </a>
                     </div>
+                    {% endif %}
 
                 </div>
 
+                {% if session.get('role') != 'guest' %}
                 <div class="menu-section">
                     <div class="menu-section-label">Others</div>
 
@@ -4045,6 +4049,7 @@
                                 class="sub-item-dot"></span> NetTilt 3D</a>
                     </div>
                 </div>
+                {% endif %}
 
                 {% if session.get('role') == 'admin' %}
                 <div class="menu-section">

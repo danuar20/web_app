@@ -148,6 +148,10 @@ def create_app():
     app.register_blueprint(okumura_hata)
     app.register_blueprint(nettilt3d)
 
+    # ── 5b. ROLE-BASED ACCESS GUARD (guest allowlist) ──────────────────────────
+    from .routes._utils import enforce_guest_access
+    app.before_request(enforce_guest_access)
+
     # ── 6. RESPONSE HEADERS (cache busting + security) ─────────────────────────
     @app.after_request
     def add_header(response):
