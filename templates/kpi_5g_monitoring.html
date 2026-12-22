@@ -1476,10 +1476,12 @@ function fetchSectorData(dims) {
     document.getElementById("dataContainer-sector").style.display = "block";
     
     var dimsStr = dims.slice().sort().join(',');
-    var qKey = "sec_" + dimsStr + "_" + "{{ from_date }}" + "_" + "{{ to_date }}" + getHourCacheSuffix();
+    var kpisStr = KPI_DEFS.map(k => k[0]).sort().join(',');
+    var hourSig = getHourCacheSuffix();
+    var qKey = "sec_" + dimsStr + "_" + kpisStr + "_" + "{{ from_date }}" + "_" + "{{ to_date }}" + hourSig;
     
-    // Check in-memory first
-    if (SECTOR_API_DATA && SECTOR_API_DATA._dims === dimsStr && SECTOR_API_DATA._hours === getHourCacheSuffix()) {
+    // Check in-memory first; KPI selection is part of the request identity.
+    if (SECTOR_API_DATA && SECTOR_API_DATA._dims === dimsStr && SECTOR_API_DATA._kpis === kpisStr && SECTOR_API_DATA._hours === hourSig) {
         _populateSectorLegends(SECTOR_API_DATA);
         applySectorLocalFilters();
         return;
@@ -1490,7 +1492,8 @@ function fetchSectorData(dims) {
     if (cached) {
         SECTOR_API_DATA = cached;
         SECTOR_API_DATA._dims = dimsStr;
-        SECTOR_API_DATA._hours = getHourCacheSuffix();
+        SECTOR_API_DATA._kpis = kpisStr;
+        SECTOR_API_DATA._hours = hourSig;
         _populateSectorLegends(SECTOR_API_DATA);
         applySectorLocalFilters();
         return;
@@ -1523,7 +1526,8 @@ function fetchSectorData(dims) {
         }
         SECTOR_API_DATA = data;
         SECTOR_API_DATA._dims = dimsStr;
-        SECTOR_API_DATA._hours = getHourCacheSuffix();
+        SECTOR_API_DATA._kpis = kpisStr;
+        SECTOR_API_DATA._hours = hourSig;
         setQueryCache(qKey, data);
         
         _populateSectorLegends(data);
@@ -2087,6 +2091,12 @@ function buildDatasets(tabId, kpiId, dims){
         }
     }
     var kpiData = data[kpiId] || {};
+    if (!Object.keys(kpiData).length && data) {
+        var actualKey = Object.keys(data).find(function(key) {
+            return key.toLowerCase() === String(kpiId).toLowerCase();
+        });
+        if (actualKey) kpiData = data[actualKey] || {};
+    }
 
     return dims
         .map(function(d, i){

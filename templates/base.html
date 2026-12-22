@@ -3927,8 +3927,12 @@
                             <span class="sub-item-dot"></span> WPC 5G
                         </a>
                     </div>
-
-
+                    {% if session.get('role') == 'admin' %}
+                    <a href="{{ url_for('live_monitoring.live_monitoring_page') }}" class="menu-item {% block nav_live_monitoring %}{% endblock %}">
+                        <div class="menu-icon"><i class="fas fa-satellite-dish"></i></div>
+                        <span class="menu-item-label">Live Monitoring</span>
+                    </a>
+                    {% endif %}
 
                     <div class="menu-item {% block nav_dashboard %}{% endblock %}"
                         onclick="toggleSub('subDashboard', this)">

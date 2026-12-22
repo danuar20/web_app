@@ -2,6 +2,10 @@
 # can register them in one place.
 from flask import Blueprint
 
+# Live Monitoring — secure multi-XLSX ZTE KPI ingestion
+from . import live_monitoring_routes
+live_monitoring = live_monitoring_routes.live_monitoring
+
 # Auth — home, login, logout, dashboard, health, api/cities, api/sites
 from . import auth_routes
 auth = auth_routes.auth
