@@ -75,6 +75,10 @@
 .ms-item { display: flex; align-items: center; gap: 6px; padding: 6px 8px; font-size: 11px; cursor: pointer; border-radius: 4px; }
 .ms-item:hover { background: rgba(79,172,254,0.1); }
 .ms-item input { pointer-events: none; }
+.site-paste-list { width: 220px; display: flex; flex-direction: column; gap: 4px; }
+.site-paste-list label { font-size: 11px; font-weight: 600; }
+.site-paste-list textarea { width: 100%; min-height: 42px; resize: vertical; padding: 6px 8px; border: 1px solid rgba(79,172,254,0.3); border-radius: 6px; background: transparent; color: inherit; font: inherit; font-size: 11px; box-sizing: border-box; }
+.site-paste-list textarea:focus { outline: 1px solid #4facfe; }
 
 /* ── View mode tabs ── */
 .view-mode-bar { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
@@ -883,6 +887,10 @@
                 {{ render_ms('site_subnet', 'Filter Subnet', 'Select Subnet...') }}
             </div>
             {{ render_ms('site_site', 'Select Sites', 'Select Sites...') }}
+            <div class="site-paste-list">
+                <label for="sitePasteList">Paste site list</label>
+                <textarea id="sitePasteList" rows="2" placeholder="Paste site IDs separated by commas or new lines" oninput="applyPastedSiteList(this.value)"></textarea>
+            </div>
         </div>
     </div>
 
@@ -1146,6 +1154,18 @@ function initMsOptions(id, optionsList, defaultChecked = false) {
     });
     listEl.innerHTML = html;
     updateMsLabel(id);
+}
+
+function applyPastedSiteList(raw) {
+    var wanted = new Set(String(raw || '').split(/[,\r\n]+/).map(function(v) { return v.trim().toUpperCase(); }).filter(Boolean));
+    var available = Array.from(document.querySelectorAll('#ms-list-site_site input[type="checkbox"]'));
+    msSelections['site_site'] = [];
+    available.forEach(function(chk) {
+        chk.checked = wanted.has(String(chk.value).trim().toUpperCase());
+        if (chk.checked) msSelections['site_site'].push(chk.value);
+    });
+    updateMsLabel('site_site');
+    triggerMsChange('site_site');
 }
 
 function toggleMsMenu(id) {
