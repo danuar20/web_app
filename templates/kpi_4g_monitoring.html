@@ -1585,6 +1585,12 @@ function fetchSectorData(dims) {
     readHourInputs();
     var hourSig = getHourCacheSuffix();
     var dimsStr = dims.slice().sort().join(',');
+    // A new site must start with all sectors/bands from the new dataset.
+    if (window._sectorFilterSiteKey !== dimsStr) {
+        msSelections['sector_sector'] = [];
+        msSelections['sector_band'] = [];
+        window._sectorFilterSiteKey = dimsStr;
+    }
     var kpisStr = KPI_DEFS.map(k => k[0]).sort().join(',');
     var qKey = "sec_" + (SECTOR_BDBH_ACTIVE ? "bdbh_" : "") + dimsStr + "_" + kpisStr + "_" + "{{ from_date }}" + "_" + "{{ to_date }}" + hourSig;
     

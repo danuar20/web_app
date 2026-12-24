@@ -1496,6 +1496,12 @@ function fetchSectorData(dims) {
     document.getElementById("dataContainer-sector").style.display = "block";
     
     var dimsStr = dims.slice().sort().join(',');
+    // Reset dependent filters only when the selected sites change.
+    if (window._sectorFilterSiteKey !== dimsStr) {
+        msSelections['sector_sector'] = [];
+        msSelections['sector_band'] = [];
+        window._sectorFilterSiteKey = dimsStr;
+    }
     var kpisStr = KPI_DEFS.map(k => k[0]).sort().join(',');
     var hourSig = getHourCacheSuffix();
     var qKey = "sec_" + dimsStr + "_" + kpisStr + "_" + "{{ from_date }}" + "_" + "{{ to_date }}" + hourSig;
